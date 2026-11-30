@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Building2, CalendarDays, ChartNoAxesCombined, CircleCheck, Cloud, CloudOff, Landmark, LayoutDashboard } from 'lucide-react';
+import { Armchair, Building2, CalendarDays, ChartNoAxesCombined, CircleCheck, Cloud, CloudOff, Landmark, LayoutDashboard } from 'lucide-react';
 import { calculatePlan } from '../shared/calculate.js';
-import { LAST_PREPAYMENT_DATE, TRANCHES } from '../shared/project.js';
+import { DEFAULT_EXPENSES, DEFAULT_HOME_ITEMS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, LAST_PREPAYMENT_DATE, MOVE_IN, TRANCHES } from '../shared/project.js';
 import { Overview } from './Overview.jsx';
 import { Interest, Schedule } from './Details.jsx';
 import { Repayment } from './Repayment.jsx';
+import { HomeItems } from './HomeItems.jsx';
 import { Dialog, Money, SelectField, UnitField, longDate } from './ui.jsx';
 import './styles.css';
 
@@ -14,6 +15,7 @@ const pages = {
   schedule: { label: '납부 일정', icon: CalendarDays },
   interest: { label: '중도금 이자', icon: ChartNoAxesCombined },
   repayment: { label: '대출 상환', icon: Landmark },
+  furnishings: { label: '가구·가전', icon: Armchair },
 };
 
 function getPage() {
@@ -97,6 +99,11 @@ function PrepaymentDialog({ modal, summary, commit, onClose }) {
 
 function PlanDialog({ modal, plan, summary, commit, onClose }) {
   const { item, kind } = modal;
+  const isHomeItem = kind === 'homeItem' || kind === 'removeHomeItem';
+  const expenseKey = isHomeItem ? 'homeItems' : 'expenses';
+  const expenseDefaults = isHomeItem ? DEFAULT_HOME_ITEMS : DEFAULT_EXPENSES;
+  const expenseLabel = isHomeItem ? '품목' : '부대비용';
+  const isBond = !isHomeItem && item?.id === HOUSING_BOND_EXPENSE_ID;
   if (kind === 'asset') return <Dialog title={item ? '자산 수정' : '자산 추가'} onClose={onClose}
     description={`${longDate(plan.asOf)} 기준으로 입주에 사용할 금액을 입력하세요.`}
     onSubmit={(form) => commit((current) => ({ ...current, assets: replaceItem(current.assets, {
@@ -104,6 +111,34 @@ function PlanDialog({ modal, plan, summary, commit, onClose }) {
     }) }))}>
     <label className="field"><span>자산 이름</span><input name="name" placeholder="예. 정기예금" defaultValue={item?.name} required maxLength={50} autoFocus /></label>
     <UnitField label="자산 금액" name="amount" min="1" step="1" placeholder="0" defaultValue={item?.amount} required />
+  </Dialog>;
+
+  if (kind === 'expense' || kind === 'homeItem') return <Dialog title={`${expenseLabel} ${item ? '수정' : '추가'}`} onClose={onClose}
+    onSubmit={(form) => {
+      const amount = form.get('amount');
+      const amountWon = amount === '' ? null : Math.round(Number(amount) * 10_000);
+      const paid = Boolean(item?.paid && (isBond || amountWon !== null));
+      commit((current) => ({ ...current, [expenseKey]: replaceItem(current[expenseKey] ?? expenseDefaults, {
+        id: item?.id ?? crypto.randomUUID(), name: String(form.get('name')).trim(), date: form.get('date'),
+        amountWon, paid,
+        ...(isHomeItem && { category: form.get('category') }),
+        ...(paid && isBond && amountWon === null && { paidAmountWon: Math.round(item.amount * 10_000) }),
+      }) }));
+    }}>
+    <label className="field"><span>{isHomeItem ? '품목 이름' : '항목 이름'}</span><input name="name" placeholder={isHomeItem ? '예. 소파' : '예. 입주청소'}
+      defaultValue={item?.name} required maxLength={50} autoFocus /></label>
+    {isHomeItem && <SelectField label="구분" name="category" defaultValue={item?.category ?? modal.category ?? 'appliance'}>
+      {Object.entries(HOME_ITEM_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+    </SelectField>}
+    <label className="field"><span>{isHomeItem ? '구매 예정일' : '납부일'}</span><input name="date" type="date" defaultValue={item?.date ?? MOVE_IN}
+      min="2000-01-01" max="2099-12-31" required /></label>
+    <UnitField label="금액" name="amount" min="0" step=".0001" inputMode="decimal" placeholder={isBond ? '자동 계산' : '미정'}
+      defaultValue={item?.amountWon == null ? undefined : item.amountWon / 10_000} />
+  </Dialog>;
+
+  if (kind === 'removeExpense' || kind === 'removeHomeItem') return <Dialog title={`${expenseLabel} 삭제`} submitLabel="삭제" onClose={onClose}
+    onSubmit={() => commit((current) => ({ ...current, [expenseKey]: (current[expenseKey] ?? expenseDefaults).filter(({ id }) => id !== item.id) }))}>
+    <p className="dialog-confirm">‘{item.name}’ 항목을 계획에서 삭제합니다.</p>
   </Dialog>;
 
   if (kind === 'prepayment') return <PrepaymentDialog {...{ modal, summary, commit, onClose }} />;
@@ -140,9 +175,10 @@ function App() {
   async function load() {
     setLoadError('');
     try {
-      const result = await requestPlan();
-      latestPlan.current = result.plan;
-      setModel(result);
+      const { plan } = await requestPlan();
+      const summary = calculatePlan(plan);
+      latestPlan.current = plan;
+      setModel({ plan, summary });
     } catch (error) {
       setLoadError(error.message);
     }
@@ -182,9 +218,18 @@ function App() {
 
   const editAsset = (item) => setModal({ kind: 'asset', item });
   const removeAsset = (item) => setModal({ kind: 'removeAsset', item });
+  const editHomeItem = (item, category) => setModal({ kind: 'homeItem', item, category });
+  const removeHomeItem = (item) => setModal({ kind: 'removeHomeItem', item });
+  const editExpense = (item) => item?.homeItem ? editHomeItem(item.homeItem) : setModal({ kind: 'expense', item });
+  const removeExpense = (item) => item.homeItem ? removeHomeItem(item.homeItem) : setModal({ kind: 'removeExpense', item });
   const editPrepayment = (item) => setModal({ kind: 'prepayment', item });
   const removePrepayment = (item) => setModal({ kind: 'removePrepayment', item });
   const editRates = () => setModal({ kind: 'rate' });
+
+  function toggleHomeItem({ id }) {
+    commit((current) => ({ ...current, homeItems: (current.homeItems ?? DEFAULT_HOME_ITEMS).map((item) =>
+      item.id === id ? { ...item, paid: !item.paid } : item) }));
+  }
 
   return <>
     <Header {...{ page, saveState }} retrySave={() => save(latestPlan.current)} />
@@ -194,9 +239,10 @@ function App() {
         : !model ? <div className="load-state" role="status">자금 계획을 불러오는 중입니다.</div>
           : <>
             {page === 'overview' && <Overview {...{ model, commit, editAsset, removeAsset, editPrepayment, removePrepayment }} />}
-            {page === 'schedule' && <Schedule {...model} commit={commit} />}
+            {page === 'schedule' && <Schedule {...model} {...{ commit, editExpense, removeExpense, toggleHomeItem }} />}
             {page === 'interest' && <Interest {...{ model, editRates }} />}
             {page === 'repayment' && <Repayment {...{ model, commit }} />}
+            {page === 'furnishings' && <HomeItems items={model.summary.homeItems} {...{ editHomeItem, removeHomeItem, toggleHomeItem }} />}
           </>}
     </main>
     {modal && <PlanDialog {...{ modal, commit }} {...model} onClose={() => setModal(null)} />}

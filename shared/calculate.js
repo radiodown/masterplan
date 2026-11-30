@@ -1,7 +1,7 @@
 import {
-  addMonths, daysBetween, CONTRACT_PAYMENTS, CLOSING_PAYMENTS, DEFAULT_REPAYMENT, DIRECT_PAYMENTS,
-  INTERIM_PRINCIPAL, LAST_PREPAYMENT_DATE, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, MOVE_IN,
-  PRIVATE_LOAN_MONTHS, PURCHASE_PRICE, SNAPSHOT_DATES, TRANCHES,
+  addMonths, daysBetween, CONTRACT_PAYMENTS, CLOSING_PAYMENTS, DEFAULT_BOND_SETTINGS, DEFAULT_EXPENSES, DEFAULT_HOME_ITEMS, DEFAULT_REPAYMENT, DEFAULT_TAX_SETTINGS,
+  DIRECT_PAYMENTS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, INTERIM_PRINCIPAL, LAST_PREPAYMENT_DATE, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, MOVE_IN,
+  OPTION_DEPOSIT_CREDIT, OPTION_PAYMENTS, PRIVATE_LOAN_MONTHS, PURCHASE_PRICE, REFERENCE_TAX, SNAPSHOT_DATES, TRANCHES,
 } from './project.js';
 
 const sum = (items, amount) => items.reduce((total, item) => total + amount(item), 0);
@@ -21,8 +21,18 @@ function isAmount(value, min = 1) {
   return Number.isSafeInteger(value) && value >= min && value <= 100_000_000;
 }
 
+function isWonAmount(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 100_000_000 * 10_000;
+}
+
 function isId(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(value);
+}
+
+function isPlannedExpense(item) {
+  return item && isId(item.id) && isDate(item.date) && typeof item.name === 'string'
+    && item.name.trim().length > 0 && item.name.length <= 50 && typeof item.paid === 'boolean'
+    && (item.amountWon === null || isWonAmount(item.amountWon));
 }
 
 export function validatePlan(plan) {
@@ -43,6 +53,8 @@ export function validatePlan(plan) {
   check(isAmount(prepaymentSlider, 0) && prepaymentSlider <= INTERIM_PRINCIPAL, '슬라이더의 중도금 상환액을 확인해 주세요.');
   check(Array.isArray(paidIds) && paidIds.every((id) => DIRECT_PAYMENTS.some((item) => item.id === id)),
     '납부 상태를 확인해 주세요.');
+  const { paidInterimInterestWon = null } = plan;
+  check(paidInterimInterestWon === null || isWonAmount(paidInterimInterestWon), '납부한 중도금 이자를 확인해 주세요.');
   check(rates && [rates.initialCofix, rates.renewalCofix, rates.spread].every((rate) =>
     Number.isFinite(rate) && rate >= 0 && rate <= 30), 'COFIX와 가산금리는 0~30% 범위로 입력해 주세요.');
   check(repayment && Number.isFinite(repayment.annualRate) && repayment.annualRate >= 0 && repayment.annualRate <= MAX_MORTGAGE_RATE,
@@ -53,6 +65,31 @@ export function validatePlan(plan) {
   const { firstExtra = 0, laterExtra = 0 } = repayment;
   check(isAmount(firstExtra, 0) && isAmount(laterExtra, 0),
     '잔금대출 추가 납부액은 만원 단위의 정수로 입력해 주세요.');
+  const { taxSettings = DEFAULT_TAX_SETTINGS } = plan;
+  check(taxSettings && typeof taxSettings === 'object' && !Array.isArray(taxSettings), '취득세 설정을 확인해 주세요.');
+  const { vatIncluded = false, firstHome = false, paidAmountWon = null } = taxSettings;
+  check(typeof vatIncluded === 'boolean' && typeof firstHome === 'boolean', '취득세 설정을 확인해 주세요.');
+  check(paidAmountWon === null || isAmount(paidAmountWon, 0), '납부한 취득세 금액을 확인해 주세요.');
+  const { bondSettings = DEFAULT_BOND_SETTINGS } = plan;
+  check(bondSettings && typeof bondSettings === 'object' && !Array.isArray(bondSettings), '국민주택채권 설정을 확인해 주세요.');
+  const { joint = DEFAULT_BOND_SETTINGS.joint, customerRate = DEFAULT_BOND_SETTINGS.customerRate } = bondSettings;
+  check(typeof joint === 'boolean' && Number.isFinite(customerRate) && customerRate >= 0 && customerRate <= 100,
+    '명의 방식과 국민주택채권 고객부담률을 확인해 주세요.');
+  const { expenses = DEFAULT_EXPENSES } = plan;
+  check(Array.isArray(expenses) && expenses.length <= 100, '부대비용은 최대 100개까지 입력할 수 있습니다.');
+  check(expenses.every((expense) => isPlannedExpense(expense)
+    && (!expense.paid || expense.amountWon !== null || (expense.id === HOUSING_BOND_EXPENSE_ID && isWonAmount(expense.paidAmountWon)))),
+  '부대비용의 이름, 날짜, 금액 및 납부 상태를 확인해 주세요.');
+  check(new Set(expenses.map(({ id }) => id)).size === expenses.length, '부대비용 식별자가 중복되었습니다.');
+  const { homeItems = DEFAULT_HOME_ITEMS } = plan;
+  check(Array.isArray(homeItems) && homeItems.length <= 100, '가구·가전은 최대 100개까지 입력할 수 있습니다.');
+  check(homeItems.every((item) => isPlannedExpense(item) && typeof item.category === 'string' && Object.hasOwn(HOME_ITEM_CATEGORIES, item.category)
+    && (!item.paid || item.amountWon !== null)), '가구·가전의 이름, 구분, 날짜, 금액 및 구매 상태를 확인해 주세요.');
+  check(new Set(homeItems.map(({ id }) => id)).size === homeItems.length, '가구·가전 품목의 식별자가 중복되었습니다.');
+  const { scheduleOrder = [] } = plan;
+  check(Array.isArray(scheduleOrder)
+    && scheduleOrder.every((key) => typeof key === 'string' && isId(key.replace(/^(?:expense|home):/, '')))
+    && new Set(scheduleOrder).size === scheduleOrder.length, '납부 일정의 순서를 확인해 주세요.');
 }
 
 function simulateLoans(rates, prepayments) {
@@ -120,7 +157,7 @@ function simulateLoans(rates, prepayments) {
   };
 }
 
-function simulateCash(plan) {
+function simulateCash(plan, unpaidExpenses) {
   const assets = sum(plan.assets, ({ amount }) => amount);
   const deposits = [];
   let savingsCount = 0;
@@ -128,26 +165,29 @@ function simulateCash(plan) {
     if (plan.savings.amount > 0) deposits.push({ date, amount: plan.savings.amount });
     savingsCount++;
   }
-  const unpaid = CONTRACT_PAYMENTS.filter(({ id }) => !plan.paidIds.includes(id));
+  const unpaid = [
+    ...CONTRACT_PAYMENTS.filter(({ id }) => !plan.paidIds.includes(id)),
+    ...unpaidExpenses.filter(({ date }) => date < MOVE_IN),
+  ];
   const payments = unpaid.map(({ date, amount }) => ({ date: date < plan.asOf ? plan.asOf : date, amount: -amount }));
-  let balance = assets;
-  let earlyFunding = 0;
+  let balanceWon = assets * 10_000;
+  let shortfallWon = 0;
   let firstShortfall = null;
-  // Same-day savings are available for required contract payments.
+  // Same-day savings are available for payments due before closing.
   const ledger = [...deposits, ...payments].sort((a, b) => a.date.localeCompare(b.date));
   for (const { date, amount } of ledger) {
-    balance += amount;
-    const shortfall = Math.max(0, -balance);
-    if (shortfall > 0) {
+    balanceWon += Math.round(amount * 10_000);
+    if (balanceWon < 0) {
       firstShortfall ??= date;
-      earlyFunding += shortfall;
-      balance = 0;
+      shortfallWon -= balanceWon;
+      balanceWon = 0;
     }
   }
   return {
-    assets, savingsCount, firstShortfall, earlyFunding,
+    assets, savingsCount, firstShortfall, earlyFunding: shortfallWon / 10_000,
     savings: savingsCount * plan.savings.amount,
-    cashAtClosing: balance, contractCash: sum(unpaid, ({ amount }) => amount) - earlyFunding,
+    cashAtClosing: balanceWon / 10_000,
+    contractCash: (sum(unpaid, ({ amount }) => Math.round(amount * 10_000)) - shortfallWon) / 10_000,
   };
 }
 
@@ -210,26 +250,79 @@ function calculateRepayment(closingGap, { annualRate, years, privateAmount, firs
   };
 }
 
+export function estimateAcquisitionTax(optionTotal, { vatIncluded, firstHome }) {
+  const vatWon = vatIncluded ? Math.round(optionTotal * 10_000 / 11) : 0;
+  const taxableWon = (PURCHASE_PRICE + optionTotal) * 10_000 - vatWon;
+  // The 84B price is in the standard 600–900 million won bracket with either VAT setting.
+  const rate = Math.round((taxableWon / 100_000_000 * 2 / 3 - 3) * 10_000) / 10_000;
+  const baseTaxWon = taxableWon * rate / 100;
+  const acquisitionWon = Math.round(baseTaxWon);
+  const educationWon = Math.round(baseTaxWon * 0.1);
+  const reliefWon = firstHome ? Math.min(2_000_000, acquisitionWon) : 0;
+  return {
+    taxableAmount: taxableWon / 10_000, vat: vatWon / 10_000, rate,
+    acquisition: acquisitionWon / 10_000, education: educationWon / 10_000, relief: reliefWon / 10_000,
+    total: (acquisitionWon + educationWon - reliefWon) / 10_000,
+  };
+}
+
+export function estimateHousingBond(taxableAmount, { joint = DEFAULT_BOND_SETTINGS.joint, customerRate = DEFAULT_BOND_SETTINGS.customerRate }) {
+  const owners = joint ? 2 : 1;
+  const ownerBasis = taxableAmount / owners;
+  // For this 84B in Paju, the full price is above 600 million won and half is between 260 and 600 million won.
+  const purchaseRate = joint ? 2.1 : 2.6;
+  const ownerBond = Math.round(ownerBasis * purchaseRate / 100);
+  const faceAmount = ownerBond * owners;
+  const customerCostWon = Math.round(faceAmount * 10_000 * customerRate / 100);
+  return { ownerBasis, purchaseRate, ownerBond, faceAmount, customerCostWon };
+}
+
 export function calculatePlan(plan) {
   validatePlan(plan);
   const baseline = simulateLoans(plan.rates, []);
   const existing = plan.prepayments.length ? simulateLoans(plan.rates, plan.prepayments) : baseline;
   const slider = makeSliderPlan(plan, existing);
   const loan = slider.amount > 0 ? simulateLoans(plan.rates, [...plan.prepayments, ...slider.payments]) : existing;
-  const cash = simulateCash(plan);
-  const closingFixed = sum(CLOSING_PAYMENTS.filter(({ id }) => !plan.paidIds.includes(id)), ({ amount }) => amount);
-  const closing = closingFixed + loan.interest;
+  const depositCredit = -OPTION_DEPOSIT_CREDIT.amount;
+  const options = sum(DIRECT_PAYMENTS.filter(({ category }) => category === 'option'), ({ amount }) => amount) - depositCredit;
+  const extension = sum(DIRECT_PAYMENTS.filter(({ id }) => id === 'extension' || id === 'extension-deposit'), ({ amount }) => amount);
+  const taxSettings = plan.taxSettings ?? DEFAULT_TAX_SETTINGS;
+  const taxEstimate = estimateAcquisitionTax(options, taxSettings);
+  const { expenses: planExpenses = DEFAULT_EXPENSES, homeItems: planHomeItems = DEFAULT_HOME_ITEMS, bondSettings = DEFAULT_BOND_SETTINGS } = plan;
+  const bondEstimate = estimateHousingBond(taxEstimate.taxableAmount, bondSettings);
+  const expenses = planExpenses.map((expense) => {
+    const bondCostWon = expense.paid ? expense.paidAmountWon : bondEstimate.customerCostWon;
+    const amountWon = expense.amountWon ?? (expense.id === HOUSING_BOND_EXPENSE_ID ? bondCostWon : null);
+    return { ...expense, amount: amountWon === null ? null : amountWon / 10_000 };
+  });
+  const homeItems = planHomeItems.map((item) => ({ ...item, amount: item.amountWon === null ? null : item.amountWon / 10_000 }));
+  const allExpenses = [...expenses, ...homeItems];
+  const unpaidExpenses = allExpenses.filter(({ paid, amount }) => !paid && amount !== null);
+  const cash = simulateCash(plan, unpaidExpenses);
+  const paidTax = (taxSettings.paidAmountWon ?? REFERENCE_TAX * 10_000) / 10_000;
+  const tax = plan.paidIds.includes('tax') ? paidTax : taxEstimate.total;
+  const paymentAmount = (payment) => payment.id === 'tax' ? tax : payment.amount;
+  const unpaidClosing = CLOSING_PAYMENTS.filter(({ id }) => !plan.paidIds.includes(id));
+  const unpaidOptionPrices = sum(OPTION_PAYMENTS.filter(({ id }) => !plan.paidIds.includes(id)), ({ amount }) => amount);
+  // Apply the shared deposit to open option balances first. Any remainder offsets options already marked paid.
+  const closingCredit = Math.min(depositCredit, unpaidOptionPrices);
+  const paidCredit = depositCredit - closingCredit;
+  const optionBalance = unpaidOptionPrices - closingCredit;
+  const closingFixed = sum(unpaidClosing, paymentAmount) - closingCredit;
+  const expenseReserve = sum(unpaidExpenses.filter(({ date }) => date >= MOVE_IN), ({ amount }) => amount);
+  const { paidInterimInterestWon = null } = plan;
+  const interestPaid = paidInterimInterestWon !== null;
+  const interestPayment = interestPaid ? paidInterimInterestWon / 10_000 : loan.interest;
+  const closing = closingFixed + expenseReserve + (interestPaid ? 0 : interestPayment);
   const settlement = closing + loan.principal;
   const closingGap = Math.max(0, settlement - cash.cashAtClosing);
   const { mortgage, ...repayment } = calculateRepayment(closingGap, plan.repayment ?? DEFAULT_REPAYMENT);
   const appliedCash = Math.min(cash.cashAtClosing, settlement);
   const paid = DIRECT_PAYMENTS.filter(({ id }) => plan.paidIds.includes(id));
-  const options = sum(DIRECT_PAYMENTS.filter(({ category }) => category === 'option'), ({ amount }) => amount);
-  const extension = sum(DIRECT_PAYMENTS.filter(({ id }) => id === 'extension' || id === 'extension-deposit'), ({ amount }) => amount);
-  const tax = CLOSING_PAYMENTS.find(({ id }) => id === 'tax').amount;
-  const extraExpense = options + tax + loan.interest;
+  const extraExpense = options + tax + interestPayment + sum(allExpenses, ({ amount }) => amount ?? 0);
   const totalExpense = PURCHASE_PRICE + extraExpense;
-  const paidAmount = sum(paid, ({ amount }) => amount);
+  const paidAmount = sum(paid, paymentAmount) + sum(allExpenses.filter(({ paid }) => paid), ({ amount }) => amount)
+    + (interestPaid ? interestPayment : 0) - paidCredit;
   const totalAdditionalFunding = closingGap + cash.earlyFunding;
   const prepaymentTotal = baseline.principal - loan.principal;
   const funded = paidAmount + prepaymentTotal;
@@ -237,10 +330,10 @@ export function calculatePlan(plan) {
   const assetsUsed = Math.min(cash.assets, plannedFunds);
 
   return {
-    ...cash, ...loan, closing, settlement, closingGap, mortgage, repayment, slider, appliedCash, options, extension, tax, extraExpense,
+    ...cash, ...loan, closing, settlement, closingGap, mortgage, repayment, slider, appliedCash, options, extension, optionBalance, tax, taxEstimate, bondEstimate, interestPayment, expenses, homeItems, extraExpense,
     totalExpense, paidAmount, prepaymentTotal, totalAdditionalFunding, funded, plannedFunds, assetsUsed, savingsUsed: plannedFunds - assetsUsed,
     paidPurchase: sum(paid.filter(({ category }) => category === 'purchase'), ({ amount }) => amount),
-    paidOptions: sum(paid.filter(({ category }) => category === 'option'), ({ amount }) => amount),
+    paidOptions: sum(paid.filter(({ category }) => category === 'option'), ({ amount }) => amount) - paidCredit,
     baselineInterest: baseline.interest,
     savedInterest: Math.max(0, baseline.interest - loan.interest),
   };

@@ -3,6 +3,7 @@ import { ChevronDown, Pencil, Trash2, X } from 'lucide-react';
 
 const integer = new Intl.NumberFormat('ko-KR');
 const oneDecimal = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const preciseMoney = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 4 });
 const rateFormat = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const number = (value) => integer.format(Math.round(value));
@@ -14,7 +15,8 @@ export function longDate(date) {
   return `${year}년 ${month}월 ${day}일`;
 }
 
-export function Money({ value, className = '', detailed = false }) {
+export function Money({ value, className = '', detailed = false, exact = false }) {
+  if (exact) return <span className={`money ${className}`}>{preciseMoney.format(value)}<small>만원</small></span>;
   if (detailed) return <span className={`money ${className}`}>{decimal(value)}<small>만원</small></span>;
   const rounded = Math.round(value);
   const hundredMillion = Math.floor(rounded / 10_000);
