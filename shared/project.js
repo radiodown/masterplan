@@ -11,7 +11,7 @@ export const REFERENCE_TAX = 794;
 export const PRIVATE_LOAN_MONTHS = 60;
 export const MAX_MORTGAGE_RATE = 30;
 export const MAX_MORTGAGE_YEARS = 99;
-export const DEFAULT_REPAYMENT = Object.freeze({ annualRate: 4, years: 30, privateAmount: 0, firstExtra: 0, laterExtra: 0 });
+export const DEFAULT_REPAYMENT = Object.freeze({ mortgageAmount: null, annualRate: 4, years: 30, privateAmount: 0, firstExtra: 0, laterExtra: 0 });
 export const DEFAULT_TAX_SETTINGS = Object.freeze({ vatIncluded: false, firstHome: false });
 export const HOUSING_BOND_EXPENSE_ID = 'housing-bond';
 export const BOND_RATE_DATE = '2026-11-30';
@@ -62,6 +62,7 @@ export const TRANCHES = [
 ];
 
 export const INTERIM_PRINCIPAL = TRANCHES.reduce((total, { amount }) => total + amount, 0);
+export const MAX_PRIVATE_LOAN_AMOUNT = TRANCHES.slice(0, 3).reduce((total, { amount }) => total + amount, 0);
 export const PURCHASE_DEPOSIT = CONTRACT_PAYMENTS.reduce((total, { amount, category }) =>
   category === 'purchase' ? total + amount : total, 0);
 

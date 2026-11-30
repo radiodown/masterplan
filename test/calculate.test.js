@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculatePlan, PlanError } from '../shared/calculate.js';
-import { makeDefaultPlan, MOVE_IN } from '../shared/project.js';
+import { makeDefaultPlan, MAX_PRIVATE_LOAN_AMOUNT, MOVE_IN } from '../shared/project.js';
 
 const plan = () => ({ ...makeDefaultPlan('2026-11-27'), expenses: [] });
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.001, `${actual} ≈ ${expected}`);
@@ -315,6 +315,7 @@ test('지인 차입을 입주 부족분에 적용하고 무이자 60개월 분�
   assert.equal(result.repayment.mortgageMonthly, 166_666);
   assert.equal(result.repayment.privateMonthly, 1_000_000);
   assert.equal(result.repayment.monthlyTotal, 1_166_666);
+  assert.equal(result.repayment.bankInterest, 0);
 
   draft.repayment.privateAmount = 15_000;
   const excess = calculatePlan(draft);
@@ -325,10 +326,22 @@ test('지인 차입을 입주 부족분에 적용하고 무이자 60개월 분�
 
 test('유효하지 않은 금리, 기간과 지인 차입액을 거부한다', () => {
   const draft = plan();
-  for (const change of [{ annualRate: -1 }, { years: 0 }, { privateAmount: 1.5 }, { firstExtra: -1 }, { laterExtra: null }]) {
+  for (const change of [{ annualRate: -1 }, { years: 0 }, { privateAmount: 1.5 }, { mortgageAmount: -1 }, { firstExtra: -1 }, { laterExtra: null }]) {
     const repayment = { ...draft.repayment, ...change };
     assert.throws(() => calculatePlan({ ...draft, repayment }), PlanError);
   }
+});
+
+test('지인 차입 한도는 1~3차 중도금 합계로 입주 부족분과 독립적이다', () => {
+  assert.equal(MAX_PRIVATE_LOAN_AMOUNT, 25_180);
+  const draft = plan();
+  draft.assets.push({ id: 'cash', name: '보유 현금', amount: 65_000 });
+  draft.repayment.privateAmount = MAX_PRIVATE_LOAN_AMOUNT;
+  const result = calculatePlan(draft);
+  assert.equal(result.repayment.privateForClosing, result.closingGap);
+  assert.equal(result.repayment.privateMonthly, 4_196_667);
+  draft.repayment.privateAmount++;
+  assert.throws(() => calculatePlan(draft), PlanError);
 });
 
 test('슬라이더는 앞 회차 원금을 채운 다음 다음 회차를 부분 상환한다', () => {
@@ -375,4 +388,37 @@ test('두 구간의 월 추가 납부를 반영해 잔금대출 기간을 줄인
   const beforeSecondPhase = calculatePlan(draft).repayment;
   assert.equal(beforeSecondPhase.actualMonths, 40);
   assert.equal(beforeSecondPhase.laterBankMonthly, 0);
+});
+
+test('지정한 대출 원금은 월 납부액과 기간에 적용하며 입주 필요액은 유지한다', () => {
+  const draft = plan();
+  const baseline = calculatePlan(draft);
+  draft.repayment = { ...draft.repayment, mortgageAmount: 12_000, annualRate: 0, years: 10, firstExtra: 50, laterExtra: 50 };
+  const custom = calculatePlan(draft);
+  assert.equal(custom.mortgage, baseline.mortgage);
+  assert.equal(custom.repayment.bankPrincipal, 12_000);
+  assert.equal(custom.repayment.firstBankMonthly, 1_500_000);
+  assert.equal(custom.repayment.laterBankMonthly, 1_500_000);
+  assert.equal(custom.repayment.actualMonths, 80);
+
+  draft.repayment.mortgageAmount = 0;
+  assert.equal(calculatePlan(draft).repayment.bankPrincipal, 0);
+  assert.equal(calculatePlan(draft).repayment.actualMonths, 0);
+  draft.repayment.mortgageAmount = null;
+  assert.equal(calculatePlan(draft).repayment.bankPrincipal, baseline.mortgage);
+});
+
+test('두 구간의 추가 납부와 마지막 달을 반영해 은행 총이자를 계산한다', () => {
+  const draft = plan();
+  draft.repayment = { mortgageAmount: 10_000, annualRate: 4, years: 30, privateAmount: 6000 };
+  assert.equal(calculatePlan(draft).repayment.bankInterest, 71_869_506);
+
+  draft.repayment.firstExtra = 50;
+  draft.repayment.laterExtra = 30;
+  const accelerated = calculatePlan(draft).repayment;
+  assert.equal(accelerated.actualMonths, 145);
+  assert.equal(accelerated.bankInterest, 24_508_935);
+
+  draft.repayment.mortgageAmount = 0;
+  assert.equal(calculatePlan(draft).repayment.bankInterest, 0);
 });

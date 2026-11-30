@@ -1,6 +1,6 @@
 import {
   addMonths, daysBetween, CONTRACT_PAYMENTS, CLOSING_PAYMENTS, DEFAULT_BOND_SETTINGS, DEFAULT_EXPENSES, DEFAULT_HOME_ITEMS, DEFAULT_REPAYMENT, DEFAULT_TAX_SETTINGS,
-  DIRECT_PAYMENTS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, INTERIM_PRINCIPAL, LAST_PREPAYMENT_DATE, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, MOVE_IN,
+  DIRECT_PAYMENTS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, INTERIM_PRINCIPAL, LAST_PREPAYMENT_DATE, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, MAX_PRIVATE_LOAN_AMOUNT, MOVE_IN,
   OPTION_DEPOSIT_CREDIT, OPTION_PAYMENTS, PRIVATE_LOAN_MONTHS, PURCHASE_PRICE, REFERENCE_TAX, SNAPSHOT_DATES, TRANCHES,
 } from './project.js';
 
@@ -61,8 +61,10 @@ export function validatePlan(plan) {
     `잔금대출 금리는 0~${MAX_MORTGAGE_RATE}% 범위로 입력해 주세요.`);
   check(Number.isInteger(repayment.years) && repayment.years >= 1 && repayment.years <= MAX_MORTGAGE_YEARS,
     `잔금대출 기간은 1~${MAX_MORTGAGE_YEARS}년 범위로 입력해 주세요.`);
-  check(isAmount(repayment.privateAmount, 0), '지인 차입액을 만원 단위의 정수로 입력해 주세요.');
-  const { firstExtra = 0, laterExtra = 0 } = repayment;
+  check(isAmount(repayment.privateAmount, 0) && repayment.privateAmount <= MAX_PRIVATE_LOAN_AMOUNT,
+    `지인 차입액은 0~${MAX_PRIVATE_LOAN_AMOUNT.toLocaleString('ko-KR')}만원 범위의 정수로 입력해 주세요.`);
+  const { mortgageAmount = null, firstExtra = 0, laterExtra = 0 } = repayment;
+  check(mortgageAmount === null || isAmount(mortgageAmount, 0), '대출 금액은 만원 단위의 정수로 입력해 주세요.');
   check(isAmount(firstExtra, 0) && isAmount(laterExtra, 0),
     '잔금대출 추가 납부액은 만원 단위의 정수로 입력해 주세요.');
   const { taxSettings = DEFAULT_TAX_SETTINGS } = plan;
@@ -211,12 +213,13 @@ function makeSliderPlan(plan, existingLoans) {
   return { limit, amount, payments, tranches };
 }
 
-function calculateRepayment(closingGap, { annualRate, years, privateAmount, firstExtra = 0, laterExtra = 0 }) {
+function calculateRepayment(closingGap, { mortgageAmount, annualRate, years, privateAmount, firstExtra = 0, laterExtra = 0 }) {
   const privateForClosing = Math.min(privateAmount, closingGap);
   const mortgage = closingGap - privateForClosing;
+  const bankPrincipal = mortgageAmount ?? mortgage;
   const mortgageMonths = years * 12;
   const monthlyRate = annualRate / 1200;
-  const principalWon = mortgage * 10_000;
+  const principalWon = bankPrincipal * 10_000;
   const monthLog = Math.log1p(monthlyRate);
   const discount = -Math.expm1(-mortgageMonths * monthLog);
   const regularPayment = principalWon * (monthlyRate === 0 ? 1 / mortgageMonths : monthlyRate / discount);
@@ -225,13 +228,16 @@ function calculateRepayment(closingGap, { annualRate, years, privateAmount, firs
   let balance = principalWon;
   let extraReduction = 0;
   let actualMonths = 0;
+  let totalInterest = 0;
   let firstBankMonthly = 0;
   let laterBankMonthly = 0;
 
   for (let month = 1; month <= mortgageMonths && balance > 0.000001; month++) {
     const extra = (month <= PRIVATE_LOAN_MONTHS ? firstExtra : laterExtra) * 10_000;
-    const due = balance * (1 + monthlyRate);
+    const interest = balance * monthlyRate;
+    const due = balance + interest;
     const payment = Math.min(due, regularPayment + extra);
+    totalInterest += interest;
     actualMonths = month;
     if (month === 1) firstBankMonthly = Math.round(payment);
     if (month === PRIVATE_LOAN_MONTHS + 1) laterBankMonthly = Math.round(payment);
@@ -245,7 +251,8 @@ function calculateRepayment(closingGap, { annualRate, years, privateAmount, firs
   }
 
   return {
-    mortgage, privateForClosing, mortgageMonths, mortgageMonthly, privateMonthly, actualMonths,
+    mortgage, bankPrincipal, privateForClosing, mortgageMonths, mortgageMonthly, privateMonthly, actualMonths,
+    bankInterest: Math.round(totalInterest),
     firstBankMonthly, laterBankMonthly, monthlyTotal: firstBankMonthly + privateMonthly,
   };
 }

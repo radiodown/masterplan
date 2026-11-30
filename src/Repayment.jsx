@@ -1,11 +1,16 @@
 import { useState } from 'react';
-import { DEFAULT_REPAYMENT, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, PRIVATE_LOAN_MONTHS } from '../shared/project.js';
+import { DEFAULT_REPAYMENT, MAX_MORTGAGE_RATE, MAX_MORTGAGE_YEARS, MAX_PRIVATE_LOAN_AMOUNT, PRIVATE_LOAN_MONTHS } from '../shared/project.js';
+import { AmountSlider } from './AmountSlider.jsx';
 import { Money, UnitField, number } from './ui.jsx';
 import { GaugeTrack } from './GaugeTrack.jsx';
 import { useGaugeEntrance } from './useGaugeEntrance.js';
 
 function Won({ value, className = '' }) {
   return <span className={`money ${className}`}>{number(value)}<small>원</small></span>;
+}
+
+function formatDuration(months) {
+  return `${Math.floor(months / 12)}년 ${months % 12}개월`;
 }
 
 function MonthlyGauge({ id, title, bankMonthly, privateMonthly, scheduledMonthly, scale, description, extraField }) {
@@ -41,17 +46,18 @@ export function Repayment({ model, commit }) {
   const { plan, summary } = model;
   const settings = { ...DEFAULT_REPAYMENT, ...plan.repayment };
   const [draft, setDraft] = useState(settings);
-  const { closingGap, mortgage, repayment } = summary;
-  const sliderMax = Math.ceil(closingGap);
-  const sliderAmount = Math.min(settings.privateAmount, sliderMax);
+  const { mortgage, repayment } = summary;
+  const sliderAmount = settings.privateAmount;
   const excess = settings.privateAmount - repayment.privateForClosing;
-  const { actualMonths, mortgageMonths, mortgageMonthly, firstBankMonthly, laterBankMonthly, privateMonthly } = repayment;
-  const monthsSaved = mortgage > 0 ? mortgageMonths - actualMonths : 0;
+  const { bankPrincipal, bankInterest, actualMonths, mortgageMonths, mortgageMonthly, firstBankMonthly, laterBankMonthly, privateMonthly } = repayment;
+  const monthsSaved = bankPrincipal > 0 ? mortgageMonths - actualMonths : 0;
+  const duration = formatDuration(actualMonths);
+  const payoffDescription = `잔금대출은 ${duration} 후 상환 완료`;
   const scale = Math.max(firstBankMonthly + privateMonthly, laterBankMonthly);
 
   function update(key, value, valid) {
     setDraft((current) => ({ ...current, [key]: value }));
-    const amount = Number(value);
+    const amount = key === 'mortgageAmount' && (value === '' || value === null) ? null : Number(value);
     if (valid && amount !== settings[key]) {
       commit((current) => ({ ...current, repayment: { ...DEFAULT_REPAYMENT, ...current.repayment, [key]: amount } }));
     }
@@ -67,35 +73,37 @@ export function Repayment({ model, commit }) {
 
   return <>
     <div className="page-heading"><div><h1>대출 상환</h1>
-      {mortgage > 0 && <p>잔금대출 예상 상환 기간 <strong>{actualMonths}개월</strong>
-        {monthsSaved > 0 && <strong className="months-saved">{monthsSaved}개월 단축</strong>}
-      </p>}
+      <p>
+        {bankPrincipal > 0 && <span>잔금대출 예상 상환 기간 <strong>{duration}</strong></span>}
+        {monthsSaved > 0 && <strong className="months-saved">{formatDuration(monthsSaved)} 단축</strong>}
+        <span>은행 총이자 <strong><Won value={bankInterest} /></strong></span>
+      </p>
     </div></div>
     <div className="plan-controls repayment-phases">
       <MonthlyGauge id="first-phase-title" title="첫 60개월" bankMonthly={firstBankMonthly} privateMonthly={privateMonthly} scale={scale} scheduledMonthly={mortgageMonthly}
-        description={actualMonths > 0 && actualMonths < PRIVATE_LOAN_MONTHS ? `잔금대출은 ${actualMonths}개월 차에 상환 완료` : undefined}
-        extraField={<UnitField label="첫 60개월 잔금대출 월 추가 납부" min="0" step="1" disabled={mortgage === 0} {...field('firstExtra')} />} />
+        description={actualMonths > 0 && actualMonths <= PRIVATE_LOAN_MONTHS ? payoffDescription : undefined}
+        extraField={<UnitField label="첫 60개월 잔금대출 월 추가 납부" min="0" step="1" disabled={bankPrincipal === 0} {...field('firstExtra')} />} />
       <MonthlyGauge id="later-phase-title" title="61개월 차부터" bankMonthly={laterBankMonthly} privateMonthly={0} scale={scale} scheduledMonthly={mortgageMonthly}
-        description={actualMonths > PRIVATE_LOAN_MONTHS ? `잔금대출 ${actualMonths}개월 차까지` : mortgage > 0 ? '첫 60개월 안에 잔금대출 상환 완료' : undefined}
+        description={actualMonths > PRIVATE_LOAN_MONTHS ? payoffDescription : bankPrincipal > 0 ? '첫 60개월 안에 잔금대출 상환 완료' : undefined}
         extraField={<UnitField label="61개월 이후 잔금대출 월 추가 납부" min="0" step="1" disabled={laterBankMonthly === 0} {...field('laterExtra')} />} />
     </div>
     <div className="plan-controls">
       <section className="plan-pane" aria-labelledby="mortgage-title">
-        <div className="pane-heading"><div><h2 id="mortgage-title">잔금대출</h2>
-          <p>대출 원금 <Money value={mortgage} /> · 원리금균등상환</p></div></div>
-        <div className="savings-fields">
+        <div className="pane-heading"><h2 id="mortgage-title">잔금대출</h2>
+          {settings.mortgageAmount !== null && <button className="button subtle" type="button" onClick={() => update('mortgageAmount', null, true)}>입주 필요액 사용</button>}
+        </div>
+        <p className="mortgage-plan-note">입주 계획상 필요액 <Money value={mortgage} /> · 원리금균등상환</p>
+        <div className="savings-fields mortgage-fields">
+          <UnitField label="대출 금액" min="0" step="1" {...field('mortgageAmount')} value={draft.mortgageAmount ?? Math.round(mortgage)} />
           <UnitField label="연 금리" unit="%" min="0" max={MAX_MORTGAGE_RATE} step=".01" required {...field('annualRate')} />
           <UnitField label="대출 기간" unit="년" min="1" max={MAX_MORTGAGE_YEARS} step="1" required {...field('years')} />
         </div>
       </section>
       <section className="plan-pane assets-pane" aria-labelledby="private-loan-title">
         <div className="pane-heading"><div><h2 id="private-loan-title">지인 차입</h2><p>무이자 · 60개월 원금균등상환</p></div></div>
-        <div className="repayment-fields"><UnitField label="차입액" min="0" step="1" {...field('privateAmount')} /></div>
-        {sliderMax > 0 && <div className="savings-slider">
-          <input aria-label="지인 차입액 빠른 조정" aria-valuetext={`${number(sliderAmount)}만원`} type="range" min="0" max={sliderMax} step="1"
-            value={sliderAmount} onChange={(event) => update('privateAmount', event.target.value, true)} style={{ '--slider-fill': `${sliderAmount / sliderMax * 100}%` }} />
-          <div aria-hidden="true"><span>0</span><span>{number(sliderMax)}만원</span></div>
-        </div>}
+        <AmountSlider caption="차입액" label="지인 차입액 빠른 조정" value={sliderAmount} max={MAX_PRIVATE_LOAN_AMOUNT}
+          onChange={(event) => update('privateAmount', event.target.value, true)}
+          amountField={<UnitField label="차입액" min="0" max={MAX_PRIVATE_LOAN_AMOUNT} step="1" {...field('privateAmount')} />} />
         <p className="card-note repayment-allocation">차입액은 입주 부족분에 먼저 충당합니다.
           {excess > 0 && <> 입주 자금에 <Money value={repayment.privateForClosing} />을 반영하고, 초과 차입액도 월 상환액에 포함합니다.</>}
         </p>

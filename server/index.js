@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { calculatePlan, PlanError } from '../shared/calculate.js';
-import { makeDefaultPlan } from '../shared/project.js';
+import { makeDefaultPlan, MAX_PRIVATE_LOAN_AMOUNT } from '../shared/project.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dataPath = resolve(process.env.FOREST_PLAN_DATA_FILE || join(root, '.data', 'plan.json'));
@@ -27,6 +27,10 @@ app.get('/api/plan', async (_request, response) => {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     plan = makeDefaultPlan();
+  }
+  const savedPrivateAmount = plan?.repayment?.privateAmount;
+  if (Number.isSafeInteger(savedPrivateAmount) && savedPrivateAmount > MAX_PRIVATE_LOAN_AMOUNT) {
+    plan.repayment.privateAmount = MAX_PRIVATE_LOAN_AMOUNT;
   }
   response.json({ plan, summary: calculatePlan(plan) });
 });

@@ -289,9 +289,21 @@ export function Schedule({ plan, summary, commit, editExpense, removeExpense, to
   </>;
 }
 
+function InterestRow({ point, total = false }) {
+  const date = <time dateTime={point.date}>{dateLabel(point.date)}</time>;
+  return <tr>
+    <th scope="row">{total ? <>총액<small>{date}</small></> : date}</th>
+    {point.loans.map(({ rate, interest }, index) => <td key={TRANCHES[index].id} className="align-right">
+      {interest === null ? '—' : decimal(interest)}{rate !== null && <small className="rate-tag">{percent(rate)}</small>}
+    </td>)}
+    <td className="align-right">{number(point.principal)}</td><td className="align-right interest-overall">{decimal(point.interest)}</td>
+  </tr>;
+}
+
 export function Interest({ model, editRates }) {
   const { plan, summary } = model;
   const { rates } = plan;
+  const closingSnapshot = summary.snapshots.at(-1);
   return <>
     <div className="page-heading"><div><h1>중도금 이자</h1><p>건설사 선납 · 입주일 일괄 정산</p></div>
       <button className="button primary" type="button" onClick={editRates}><Settings2 size={18} /> 금리 수정</button>
@@ -308,13 +320,8 @@ export function Interest({ model, editRates }) {
       <div className="table-scroll" tabIndex={0} aria-label="회차별 이자 표">
         <table className="data-table interest-table">
           <thead><tr><th scope="col">기준일</th>{summary.loans.map((loan) => <th scope="col" className="align-right" key={loan.id}>{loan.title}<small>{number(loan.amount)}</small></th>)}<th scope="col" className="align-right">대출 잔액</th><th scope="col" className="align-right">누적 이자</th></tr></thead>
-          <tbody>{summary.snapshots.map((point) => <tr key={point.date}>
-            <th scope="row"><time dateTime={point.date}>{dateLabel(point.date)}</time></th>
-            {point.loans.map(({ rate, interest }, index) => <td key={TRANCHES[index].id} className="align-right">
-              {interest === null ? '—' : decimal(interest)}{rate !== null && <small className="rate-tag">{percent(rate)}</small>}
-            </td>)}
-            <td className="align-right">{number(point.principal)}</td><td className="align-right interest-overall">{decimal(point.interest)}</td>
-          </tr>)}</tbody>
+          <tbody>{summary.snapshots.slice(0, -1).map((point) => <InterestRow key={point.date} point={point} />)}</tbody>
+          <tfoot><InterestRow point={closingSnapshot} total /></tfoot>
         </table>
       </div>
       <p className="ledger-note after-table">금액 단위 만원 · 회차별 6개월 갱신 · 실제 경과 일수 ÷ 365</p>
