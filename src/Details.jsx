@@ -253,7 +253,7 @@ export function Schedule({ plan, summary, commit, editExpense, removeExpense, to
               <td><time dateTime={row.date}>{dateLabel(row.date)}</time>
                 {row.lastDate && row.lastDate !== row.date && <small className="schedule-date-range">~ <time dateTime={row.lastDate}>{dateLabel(row.lastDate)}</time></small>}</td>
               <th scope="row">{isExpense ? <div className="schedule-expense"><span>{row.title}</span>
-                <RowActions label={row.title} onEdit={() => editExpense(row)} onRemove={() => removeExpense(row)} />
+                {!isBond && <RowActions label={row.title} onEdit={() => editExpense(row)} onRemove={() => removeExpense(row)} />}
               </div> : row.items ? <button className="schedule-group-toggle" type="button" aria-expanded={Boolean(expandedGroups[orderKey])}
                 onClick={() => setExpandedGroups((current) => ({ ...current, [orderKey]: !current[orderKey] }))}>
                 <ChevronRight size={15} aria-hidden="true" />{row.title}</button> : row.title}
