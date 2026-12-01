@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Armchair, Building2, CalendarDays, ChartNoAxesCombined, CircleCheck, Cloud, CloudOff, Landmark, LayoutDashboard } from 'lucide-react';
+import { Armchair, Box, Building2, CalendarDays, ChartNoAxesCombined, CircleCheck, Cloud, CloudOff, Landmark, LayoutDashboard } from 'lucide-react';
 import { calculatePlan } from '../shared/calculate.js';
 import { DEFAULT_EXPENSES, DEFAULT_HOME_ITEMS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, LAST_PREPAYMENT_DATE, MOVE_IN, TRANCHES } from '../shared/project.js';
 import { Overview } from './Overview.jsx';
@@ -10,12 +10,15 @@ import { HomeItems } from './HomeItems.jsx';
 import { Dialog, Money, SelectField, UnitField, longDate } from './ui.jsx';
 import './styles.css';
 
+const FloorPlan = lazy(() => import('./FloorPlan.jsx'));
+
 const pages = {
   overview: { label: '개요', icon: LayoutDashboard },
   schedule: { label: '납부 일정', icon: CalendarDays },
   interest: { label: '중도금 이자', icon: ChartNoAxesCombined },
   repayment: { label: '대출 상환', icon: Landmark },
   furnishings: { label: '가구·가전', icon: Armchair },
+  floorPlan: { label: '3D 평면', icon: Box },
 };
 
 function getPage() {
@@ -42,7 +45,7 @@ function Header({ page, saveState, retrySave }) {
       <span className="brand-icon"><Building2 size={22} strokeWidth={1.8} aria-hidden="true" /></span>
       <span>포레스트 플랜</span>
     </a>
-    <nav className="nav" aria-label="자금 계획 메뉴">
+    <nav className="nav" aria-label="프로젝트 메뉴">
       {Object.entries(pages).map(([key, { label, icon: Icon }]) => <a href={`#${key}`} key={key} aria-current={page === key ? 'page' : undefined}>
         <Icon size={18} strokeWidth={1.8} aria-hidden="true" />{label}
       </a>)}
@@ -234,7 +237,8 @@ function App() {
   return <>
     <Header {...{ page, saveState }} retrySave={() => save(latestPlan.current)} />
     <main className="main">
-      {loadError ? <div className="load-state"><h1>계획을 불러오지 못했습니다</h1><p>{loadError}</p>
+      {page === 'floorPlan' ? <Suspense fallback={<div className="load-state" role="status">3D 평면을 불러오는 중입니다.</div>}><FloorPlan /></Suspense>
+        : loadError ? <div className="load-state"><h1>계획을 불러오지 못했습니다</h1><p>{loadError}</p>
         <button className="button primary" type="button" onClick={load}>다시 시도</button></div>
         : !model ? <div className="load-state" role="status">자금 계획을 불러오는 중입니다.</div>
           : <>

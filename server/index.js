@@ -56,7 +56,8 @@ app.put('/api/plan', async (request, response) => {
 app.use('/api', (_request, response) => response.status(404).json({ error: '요청한 API를 찾을 수 없습니다.' }));
 if (development) {
   const { createServer: createViteServer } = await import('vite');
-  const vite = await createViteServer({ root, server: { middlewareMode: true, hmr: { server } } });
+  // Load the ESM config directly so Node's watcher never sees a temporary bundled config disappear.
+  const vite = await createViteServer({ root, configLoader: 'native', server: { middlewareMode: true, hmr: { server } } });
   app.use(vite.middlewares);
 } else {
   app.use(express.static(join(root, 'dist')));
@@ -70,5 +71,5 @@ app.use((error, _request, response, _next) => {
   response.status(500).json({ error: '서버에서 계획을 처리하지 못했습니다.' });
 });
 
-const port = Number(process.env.FOREST_PLAN_PORT || (development ? 5173 : 4174));
+const port = Number(process.env.FOREST_PLAN_PORT || (development ? 5174 : 4174));
 server.listen(port, '127.0.0.1', () => console.log(`포레스트 플랜 · http://127.0.0.1:${port}`));
