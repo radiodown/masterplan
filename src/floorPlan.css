@@ -1,4 +1,8 @@
 .floor-plan-heading { margin-bottom: 24px; }
+.studio-link-note { font-size: .75em; opacity: .8; }
+@media (max-width: 680px) {
+  .floor-plan-heading > .studio-link { position: static; margin-top: 12px; }
+}
 .floor-plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 232px; align-items: start; gap: 20px; }
 .floor-viewer, .floor-sheet { background: #fff; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
 .floor-viewer { overflow: hidden; }

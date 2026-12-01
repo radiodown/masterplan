@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, ChevronDown, Layers3, MapPin, Mouse, RotateCcw, Ruler, Scan, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowUpRight, Box, ChevronDown, Layers3, MapPin, Mouse, RotateCcw, Ruler, Scan, ZoomIn, ZoomOut } from 'lucide-react';
 import { architecturalDrawing, areaEstimate, areaReviewDrawings, bathrooms, interiorCeilingHeight, measureRoom, publishedExclusiveArea, roomName, rooms, structure } from './floorPlan84b.js';
 import { mountFloorPlan } from './floorPlanScene.js';
 import './floorPlan.css';
@@ -77,6 +77,7 @@ export default function FloorPlan() {
         <h1 id="floor-plan-title">84B 3D 평면</h1>
         <p>운정 아이파크 포레스트 <span aria-hidden="true">·</span> {architecturalDrawing.building} {architecturalDrawing.floor} 도면 기준</p>
       </div>
+      <a className="button primary studio-link" href="/studio/" target="_blank" rel="noopener">내 집 편집기 <ArrowUpRight size={16} aria-hidden="true" /><span className="studio-link-note">새 탭</span></a>
     </header>
     <div className="floor-plan-layout">
       <section className="floor-viewer" aria-label="84B 평면 뷰어">
@@ -169,7 +170,7 @@ export default function FloorPlan() {
           {unavailable && <p className="floor-error" role="status">이 브라우저에서 3D 화면을 시작할 수 없습니다. WebGL 2를 지원하는 브라우저에서 열어 주세요.</p>}
         </div>
         <p className="floor-hint" id="floor-controls-hint"><Mouse size={15} aria-hidden="true" />
-          {mode === 'orbit' ? '드래그로 회전 · 휠로 확대·축소' : '드래그로 이동 · 휠로 확대·축소'}
+          {mode === 'orbit' ? '드래그로 회전 · 휠로 확대·축소 · 화면 클릭 후 WASD로 중심 이동' : '드래그로 이동 · 휠로 확대·축소'}
           <span className="floor-key-hint">{rulerEnabled ? '방향키로 조준 · Enter로 점 선택 · Esc로 지우기' : '방향키와 + / − 키로도 조작할 수 있어요.'}</span>
         </p>
       </section>

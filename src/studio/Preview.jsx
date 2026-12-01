@@ -1,0 +1,30 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { mountPreview } from './previewScene.js';
+
+export default function Preview({ scene, mode, room, items, selected, height, fov, setUnavailable, setWalkStatus }) {
+  const viewport = useRef(null);
+  useLayoutEffect(() => {
+    try {
+      scene.current = mountPreview(viewport.current, setWalkStatus);
+    } catch (error) {
+      console.error('편집기의 3D 미리보기를 시작하지 못했습니다.', error);
+      setUnavailable(true);
+    }
+    return () => {
+      scene.current?.dispose();
+      scene.current = null;
+    };
+  }, [scene, setUnavailable, setWalkStatus]);
+  useEffect(() => {
+    scene.current?.setFurniture(items, selected);
+  }, [scene, items, selected]);
+  useEffect(() => {
+    scene.current?.setEye(height, fov);
+  }, [scene, height, fov]);
+  useEffect(() => {
+    scene.current?.setMode(mode, room);
+  }, [scene, mode, room]);
+
+  return <div ref={viewport} className="studio-preview" hidden={mode === 'plan'} tabIndex={0}
+    role="group" aria-label={mode === 'walk' ? '1인칭 시점' : '3D 가구 배치 모델'} aria-describedby="view-help" />;
+}

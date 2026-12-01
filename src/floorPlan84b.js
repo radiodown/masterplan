@@ -67,6 +67,17 @@ export const bathrooms = {
   },
 };
 
+// 샤워부스의 고정 유리와 안으로 열린 유리문. 좌표는 급수 벽과 샤워실 안쪽 벽 기준입니다.
+export function showerScreenLayout(bath) {
+  const width = Math.abs(bath.oppositeX - bath.plumbingX);
+  const start = Math.abs(bath.wetWallX - bath.plumbingX) + .012;
+  const hinge = width - .021, length = .67;
+  const z = bath.stepZ - bath.backZ - .022;
+  const angle = 72 * Math.PI / 180;
+  return { start, end: hinge - length - .006, hinge, z, length, angle,
+    tipX: hinge - length * Math.cos(angle), tipZ: z - length * Math.sin(angle) };
+}
+
 function bathroomBoundary({ plumbingX, wetWallX, oppositeX, backZ, stepZ, entryZ }) {
   return [[wetWallX, backZ], [oppositeX, backZ], [oppositeX, entryZ],
     [plumbingX, entryZ], [plumbingX, stepZ], [wetWallX, stepZ]];
@@ -112,14 +123,40 @@ export const doors = [
   { rect: [1.559, 14.189, 1.835, 14.856], hinge: 'start', swing: 1 },
 ];
 
+export function doorLeaf({ rect: [x1, z1, x2, z2], hinge, swing, bathroom }) {
+  const alongX = x2 - x1 > z2 - z1;
+  const frameWidth = .032;
+  const direction = hinge === 'start' ? 1 : -1;
+  const bath = bathrooms[bathroom];
+  const jamb = alongX ? (z1 + z2) / 2 : (x1 + x2) / 2;
+  const hingeAt = direction === 1 ? (alongX ? x1 : z1) + frameWidth : (alongX ? x2 : z2) - frameWidth;
+  const x = bath?.oppositeX ?? (alongX ? hingeAt : jamb);
+  const z = bath ? bath.entryZ - .049 : (alongX ? jamb : hingeAt);
+  const closedAngle = (alongX ? 0 : Math.PI / 2) + (direction === 1 ? 0 : Math.PI);
+  return {
+    alongX, frameWidth, x, z, closedAngle, openAngle: closedAngle + swing * (bath ? Math.PI / 2 : 1.09),
+    width: (alongX ? x2 - x1 : z2 - z1) - frameWidth * 2, depth: .042,
+  };
+}
+
 export const balconyDoor = [1.835, 13.76, 3.705, 14.034];
 
-// A2-1602의 양쪽 마감판에 맞춰 A1-1208 확장형의 냉장고장 3칸을 배치했습니다.
+// A2-1602의 양쪽 마감판 사이에 왼쪽 수납장과 냉장고 자리를 배치합니다.
+const cabinetLeft = 5.029, cabinetRight = 8.22, cabinetBack = 7.76, cabinetFront = 8.557;
+const recessLeft = 6.058, recessRight = 8.131, recessBack = 7.79;
 export const refrigeratorCabinet = {
-  height: 2.2, // 3D 표시용 높이
-  endPanels: [[5.029, 7.76, 5.121, 8.557], [8.131, 7.76, 8.22, 8.557]],
-  sideBays: [[5.139, 7.96, 6.04, 8.557], [7.211, 7.96, 8.113, 8.557]],
-  centerBay: [6.058, 7.845, 7.193, 8.557],
+  height: 2.2,
+  openingHeight: 1.95,
+  endPanels: [[cabinetLeft, cabinetBack, 5.121, cabinetFront], [recessRight, cabinetBack, cabinetRight, cabinetFront]],
+  storage: [5.121, cabinetBack, recessLeft, cabinetFront],
+  backPanel: [recessLeft, cabinetBack, recessRight, recessBack],
+  opening: [recessLeft, recessBack, recessRight, cabinetFront],
+};
+
+// 3D 평면에서 냉장고 자리를 보여 주기 위한 예시 치수입니다.
+export const exampleRefrigerator = {
+  width: .85, depth: .7, height: 1.82,
+  x: (recessLeft + recessRight) / 2, z: cabinetFront - .36,
 };
 
 // A2-1602의 ㄱ자 상판. 벽에 닿는 면은 실내 마감선에 맞췄습니다.
