@@ -5,6 +5,7 @@ import { roomName, rooms } from '../floorPlan84b.js';
 import { lightInterior } from '../interiorLighting.js';
 import { makeBuilding } from '../floorPlanScene.js';
 import { attachViewportMovement, panOrbit } from '../viewportMovement.js';
+import { createFrameRequest } from '../renderFrame.js';
 import { canStandAt, mountingOf, pointInBoundary, viewpoints } from './layout.js';
 import { furnishingColor, productOf } from './productCatalog.js';
 import { makeFurnitureModels } from './furnitureModels.js';
@@ -69,7 +70,7 @@ function makeFurniture(lightCapacity) {
 
   return {
     group,
-    update(items, selected, showSelection) {
+    update(items) {
       const ids = new Set(items.map(item => item.id));
       for (const [id, instance] of instances) {
         if (!ids.has(id)) {
@@ -77,7 +78,6 @@ function makeFurniture(lightCapacity) {
           instances.delete(id);
         }
       }
-      selection.visible = false;
       powered.length = 0;
       for (const item of items) {
         const product = productOf(item), key = product ? item.productId : item.type;
@@ -93,6 +93,7 @@ function makeFurniture(lightCapacity) {
         const { root } = instance;
         const x = item.x / 1000, z = item.z / 1000;
         const mount = mountingOf(item, items);
+        instance.height = mount.height / 1000;
         root.position.set(x, mount.bottom / 1000, z);
         root.rotation.y = -THREE.MathUtils.degToRad(item.rotation);
         root.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
@@ -104,13 +105,17 @@ function makeFurniture(lightCapacity) {
           if (on) powered.push(instance);
           if (product.mount === 'ceiling') setSuspensionLength(root, mount.height / item.height - 1);
         }
-        if (item.id === selected && showSelection) {
-          selection.visible = true;
-          selection.position.set(x, root.position.y + mount.height / 2000, z);
-          selection.rotation.copy(root.rotation);
-          selection.scale.set(root.scale.x + .035, mount.height / 1000 + .01, root.scale.z + .035);
-        }
       }
+    },
+    select(id) {
+      const instance = instances.get(id);
+      selection.visible = Boolean(instance);
+      if (!instance) return;
+      const { root, height } = instance;
+      selection.position.copy(root.position);
+      selection.position.y += height / 2;
+      selection.rotation.copy(root.rotation);
+      selection.scale.set(root.scale.x + .035, height + .01, root.scale.z + .035);
     },
     lightView(position, roomId) {
       const openPlan = id => id === 'living' || id === 'kitchen';
@@ -143,7 +148,7 @@ export function mountPreview(viewport, onWalkStatus) {
   const model = new THREE.Group();
   scene.add(model);
   const building = makeBuilding(model, { openFridgeBay: true,
-    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: render });
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender });
   // 기본 실내 조명과 PBR 재질에 필요한 공간을 제외하고 기기의 셰이더 한도 안에서 등기구를 그린다.
   const furniture = makeFurniture(Math.max(4, Math.floor((renderer.capabilities.maxFragmentUniforms - 160) / 16)));
   scene.add(furniture.group);
@@ -154,48 +159,78 @@ export function mountPreview(viewport, onWalkStatus) {
   controls.minDistance = 3;
   controls.maxDistance = 60;
   controls.maxPolarAngle = 1.48;
-  let mode = 'orbit', items = [], selected = '';
+  controls.enabled = false;
+  let mode = 'plan', items = [], selected = '';
   let yaw = 0, pitch = 0, eyeHeight = 1.6;
   let pointer, roomId = 'living';
-  let size = [1, 1];
+  let size = [0, 0];
+  let appliedItems;
+  let lightingDirty = true;
+  let needsRender = false;
+  const lastLightPosition = new THREE.Vector3();
 
-  function render() {
-    if (!viewport.clientWidth || !viewport.clientHeight) return;
-    if (mode === 'walk') {
-      building.setWalkPosition(eye.position);
-      const room = rooms.find(room => pointInBoundary(eye.position.x, eye.position.z, room.boundary))
-        ?? rooms.find(room => room.id === roomId);
+  const frame = createFrameRequest(time => {
+    movement.advance(time);
+    if (!needsRender || mode === 'plan' || viewport.hidden || !size[0]) return;
+    needsRender = false;
+    const walking = mode === 'walk';
+    const position = walking ? eye.position : controls.target;
+    if (lightingDirty || !position.equals(lastLightPosition)) {
+      let room;
+      if (walking) {
+        building.setWalkPosition(position);
+        room = rooms.find(room => pointInBoundary(position.x, position.z, room.boundary))
+          ?? rooms.find(room => room.id === roomId);
+      }
       lighting.setRoom(room);
-      furniture.lightView(eye.position, room?.id);
-    } else furniture.lightView(controls.target);
-    renderer.render(scene, mode === 'walk' ? eye : orbit);
+      furniture.lightView(position, room?.id);
+      lastLightPosition.copy(position);
+      lightingDirty = false;
+    }
+    renderer.render(scene, walking ? eye : orbit);
+  });
+
+  function requestRender() {
+    if (mode === 'plan') return;
+    needsRender = true;
+    frame.request();
+  }
+
+  function syncFurniture() {
+    if (appliedItems !== items) {
+      furniture.update(items);
+      appliedItems = items;
+      lightingDirty = true;
+      lighting.updateShadows();
+    }
+    furniture.select(mode === 'orbit' ? selected : undefined);
   }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = viewport;
-    if (!width || !height) return;
+    if (!width || !height || (width === size[0] && height === size[1])) return;
     size = [width, height];
     for (const camera of [orbit, eye]) {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
     renderer.setSize(width, height, false);
-    render();
+    requestRender();
   }
 
   function resetOrbit() {
     controls.target.set(4.48, .25, 8.85);
-    const offset = new THREE.Vector3(10, 18, 15).multiplyScalar(Math.max(.91, .88 * size[1] / size[0]));
+    const offset = new THREE.Vector3(10, 18, 15).multiplyScalar(Math.max(.91, .88 / orbit.aspect));
     orbit.position.copy(controls.target).add(offset);
     controls.update();
-    render();
+    requestRender();
   }
 
   function orient() {
     eye.position.y = eyeHeight;
     eye.lookAt(eye.position.x + Math.sin(yaw) * Math.cos(pitch), eyeHeight + Math.sin(pitch),
       eye.position.z - Math.cos(yaw) * Math.cos(pitch));
-    render();
+    requestRender();
   }
 
   function jump(id) {
@@ -224,12 +259,13 @@ export function mountPreview(viewport, onWalkStatus) {
     const subdivisions = Math.ceil(distance / .065);
     const length = Math.hypot(dx, dz);
     const deltaX = dx * distance / length / subdivisions, deltaZ = dz * distance / length / subdivisions;
+    const startX = eye.position.x, startZ = eye.position.z;
     for (let index = 0; index < subdivisions; index++) {
       const { x, z } = eye.position;
       if (canStandAt(x + deltaX, z, items, eyeHeight + .10)) eye.position.x += deltaX;
       if (canStandAt(eye.position.x, z + deltaZ, items, eyeHeight + .10)) eye.position.z += deltaZ;
     }
-    orient();
+    if (eye.position.x !== startX || eye.position.z !== startZ) requestRender();
   }
 
   function startLook(event) {
@@ -252,13 +288,12 @@ export function mountPreview(viewport, onWalkStatus) {
   const movement = attachViewportMovement(viewport, () => mode, (side, forward, seconds) => {
     if (mode === 'walk') step(side, forward, seconds * 1.85);
     else panOrbit(controls, side, forward, seconds);
-  });
+  }, frame.request);
   const handlers = { pointerdown: startLook, pointermove: look, lostpointercapture: endLook };
   for (const [event, handler] of Object.entries(handlers)) viewport.addEventListener(event, handler);
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
-  controls.addEventListener('change', render);
-  building.setHeight(false);
+  controls.addEventListener('change', requestRender);
   resize();
   resetOrbit();
 
@@ -270,12 +305,14 @@ export function mountPreview(viewport, onWalkStatus) {
       roomId = id;
       controls.enabled = mode === 'orbit';
       movement.stop();
-      if (mode === 'plan') return;
+      if (mode === 'plan') { frame.cancel(); return; }
       const walking = mode === 'walk';
-      building.setHeight(walking, { indoors: walking });
-      if (!walking) lighting.setRoom(undefined);
-      lighting.updateShadows();
-      furniture.update(items, selected, !walking);
+      lightingDirty = true;
+      if (changedMode) {
+        building.setHeight(walking, { indoors: walking });
+        lighting.updateShadows();
+        syncFurniture();
+      }
       if (walking && !jump(roomId) && changedMode) {
         const alternative = rooms.find(({ id }) => id !== roomId && canStandAt(...viewpoints[id].slice(0, 2), items, eyeHeight + .10));
         if (alternative) {
@@ -290,20 +327,23 @@ export function mountPreview(viewport, onWalkStatus) {
         }
       }
       resize();
+      requestRender();
     },
     setFurniture(nextItems, nextSelected) {
-      if (items !== nextItems) lighting.updateShadows();
+      const changed = items !== nextItems;
       items = nextItems;
       selected = nextSelected;
-      furniture.update(items, selected, mode === 'orbit');
+      if (mode === 'plan' || (mode === 'walk' && !changed)) return;
+      syncFurniture();
       if (mode === 'walk' && !canStandAt(eye.position.x, eye.position.z, items, eyeHeight + .10)) jump(roomId);
-      render();
+      requestRender();
     },
     setEye(height, angle) {
       eyeHeight = height / 100;
       eye.fov = angle;
       eye.updateProjectionMatrix();
-      if (mode === 'walk' && !canStandAt(eye.position.x, eye.position.z, items, eyeHeight + .10) && jump(roomId)) return;
+      if (mode !== 'walk') return;
+      if (!canStandAt(eye.position.x, eye.position.z, items, eyeHeight + .10) && jump(roomId)) return;
       orient();
     },
     shiftView(factor) {
@@ -318,7 +358,8 @@ export function mountPreview(viewport, onWalkStatus) {
     dispose() {
       observer.disconnect();
       movement.dispose();
-      controls.removeEventListener('change', render);
+      frame.cancel();
+      controls.removeEventListener('change', requestRender);
       controls.dispose();
       for (const [event, handler] of Object.entries(handlers)) viewport.removeEventListener(event, handler);
       furniture.dispose();

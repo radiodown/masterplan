@@ -4,6 +4,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { doors, interiorCeilingHeight, structure } from './floorPlan84b.js';
 import { addShowerEnclosure } from './showerEnclosure.js';
+import { bakeVanityLight } from './bathroomLighting.js';
 
 // 금속 수전에는 타일 벽과 긴 조명에서 오는 하이라이트를 줍니다.
 function metalEnvironment() {
@@ -12,13 +13,14 @@ function metalEnvironment() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-  for (const [stop, color] of [[0, '#f9f9f8'], [.32, '#d6d6d4'], [.50, '#8b8d8e'], [.57, '#474749'], [1, '#aeaaa5']]) {
+  for (const [stop, color] of [[0, '#fbf9f6'], [.32, '#ded8d0'], [.50, '#97928a'], [.57, '#494542'], [1, '#b5aca2']]) {
     gradient.addColorStop(stop, color);
   }
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 512, 256);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(42, 31, 193, 11);
+  ctx.fillStyle = '#ffead3';
   ctx.fillRect(308, 91, 109, 9);
   ctx.fillStyle = '#383a3b';
   ctx.fillRect(88, 91, 62, 84);
@@ -69,14 +71,17 @@ export function makeBathroomFinishes() {
   const contact = new THREE.MeshBasicMaterial({ color: 0x4b4138, alphaMap: contactMap, transparent: true, opacity: .34, depthWrite: false });
   const glass = standard(0xcecbc5, .06, { metalness: .96, envMap: environment });
   const white = standard(0xf2eee8, .54, { emissive: 0x56514c });
-  const ceilingPanel = standard(0xf4f1ee, .31, { envMap: environment, envMapIntensity: .32, emissive: 0xb4aea6 });
-  const diffuser = new THREE.MeshBasicMaterial({ color: 0xfffaf1, toneMapped: false });
+  const ceilingPanel = standard(0xf4f1ee, .44, { envMap: environment, envMapIntensity: .32, emissive: 0x8e8076 });
+  const diffuser = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+  diffuser.color.multiplyScalar(4.5);
+  const stripDiffuser = new THREE.MeshBasicMaterial({ color: 0xffdfba });
+  stripDiffuser.color.multiplyScalar(2.8);
   const clearGlass = new THREE.MeshPhysicalMaterial({ color: 0xe6eeeb, metalness: .08, roughness: .06,
     envMap: environment, transparent: true, opacity: .085, depthWrite: false, side: THREE.DoubleSide });
   clearGlass.forceSinglePass = true;
   const glassEdge = standard(0xabc4bb, .20, { metalness: .34, envMap: environment, transparent: true, opacity: .63, depthWrite: false });
   const materials = { glaze, stone, chrome, satin, shadow, contact,
-    glass, white, ceilingPanel, diffuser, clearGlass, glassEdge };
+    glass, white, ceilingPanel, diffuser, stripDiffuser, clearGlass, glassEdge };
   if (!THREE.UniformsLib.LTC_HALF_1) RectAreaLightUniformsLib.init();
   return { ...materials, dispose() {
     for (const material of Object.values(materials)) material.dispose();
@@ -95,7 +100,8 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   const { glaze, stone, chrome, satin, shadow, contact, glass, white, diffuser } = finishes;
   const wall = hasShowerEnclosure ? finishes.primaryWall : finishes.wall;
   const upperWalls = new THREE.Group(), upperFixtureWall = new THREE.Group(), ceilingFittings = new THREE.Group();
-  room.add(upperWalls, upperFixtureWall, ceilingFittings);
+  const lights = new THREE.Group();
+  room.add(upperWalls, upperFixtureWall, ceilingFittings, lights);
 
   // 광원의 긴 축은 거울장·등기구와 나란합니다. 폭 전체에서 벽과 선반을 비춥니다.
   function linearLight(color, intensity, span, depth, x, y, z, aimX) {
@@ -125,21 +131,46 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
     patch.raycast = () => {};
   }
 
+  const shelfTop = 1.035, mirrorBottom = 1.39, mirrorTop = interiorCeilingHeight - .045;
+  const start = wetDepth + .012, end = length - .012;
+  const centerZ = (start + end) / 2, mirrorX = .163;
+  const stripX = mirrorX - .055, stripSpan = end - start - .050, stripWidth = .026;
+  const stripOutput = 48, ceilingOutput = 23;
+  const vanityLight = linearLight(0xffcb98, stripOutput, stripSpan, stripWidth, stripX, mirrorBottom - .006, centerZ, -.45);
+  vanityLight.name = '거울장 하부 조명';
+  lights.add(vanityLight);
+  const tileOffset = .002;
+  const wash = bakeVanityLight(vanityLight, shelfTop, tileOffset);
+  wall.lightMap = wash.texture;
+  wall.vertexColors = true;
+
   // 실내 쪽 면만 덮어서 문과 벽의 절개선이 건축 모델을 그대로 따릅니다.
-  function tiledFace(ax, az, bx, bz, bottom, top, parent = room) {
+  function tiledFace(ax, az, bx, bz, bottom, top, parent = room, underShelf = false) {
     const run = Math.hypot(bx - ax, bz - az);
     const u = ax !== bx ? ax * Math.sign(bx - ax) : az * Math.sign(bz - az);
+    const backing = ax === 0 && bx === 0;
+    // 선반 바로 밑 접촉 그림자는 타일 면에 넣어 거울 반사와 절개 보기에서도 이어지게 한다.
+    const rows = underShelf ? [[bottom, 1], [top - .16, 1], [top - .06, .92], [top - .02, .75], [top, .56]]
+      : [[bottom, 1], [top, 1]];
+    const positions = [], tileUVs = [], washUVs = [], colors = [], indices = [];
+    for (const [y, shade] of rows) {
+      const i = positions.length / 3;
+      positions.push(ax, y, az, bx, y, bz);
+      tileUVs.push(u, y, u + run, y);
+      if (backing) washUVs.push(...wash.uv(az, y), ...wash.uv(bz, y));
+      else washUVs.push(0, 0, 0, 0);
+      colors.push(shade, shade, shade, shade, shade, shade);
+      if (i > 0) indices.push(i - 2, i - 1, i + 1, i - 2, i + 1, i);
+    }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
-      ax, bottom, az, bx, bottom, bz, bx, top, bz, ax, top, az,
-    ], 3));
-    geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
-      u, bottom, u + run, bottom, u + run, top, u, top,
-    ], 2));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(tileUVs, 2));
+    geometry.setAttribute('uv1', new THREE.Float32BufferAttribute(washUVs, 2));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setIndex(indices);
     geometry.computeVertexNormals();
     const face = mesh(geometry, wall);
-    face.position.set(-(bz - az) * .002 / run, 0, (bx - ax) * .002 / run);
+    face.position.set(-(bz - az) * tileOffset / run, 0, (bx - ax) * tileOffset / run);
     if (parent !== room) parent.add(face);
   }
   for (const [ax, az, bx, bz, upper] of [
@@ -151,11 +182,8 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   }
   tiledFace(width, openingStart, width, length, 2.2, interiorCeilingHeight, upperWalls);
 
-  const shelfTop = 1.035, mirrorBottom = 1.39, mirrorTop = interiorCeilingHeight - .045;
-  const start = wetDepth + .012, end = length - .012;
-  const centerZ = (start + end) / 2, mirrorX = .163;
   block([.003, wetDepth, .101, length], .016, shelfTop - .028, stone);
-  tiledFace(.101, length, .101, wetDepth, .016, shelfTop - .028);
+  tiledFace(.101, length, .101, wetDepth, .016, shelfTop - .028, room, true);
   rounded([.004, start - .005, .185, end + .005], shelfTop - .028, shelfTop, .004, stone);
   rounded([.005, start, mirrorX - .004, end], mirrorBottom, mirrorTop, .005, satin);
   block([mirrorX - .004, start + .004, mirrorX, end - .004], mirrorBottom + .004, mirrorTop - .004, glass);
@@ -165,6 +193,9 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   mirror.rotation.y = Math.PI / 2;
   room.add(mirror);
   block([mirrorX, centerZ - .0018, mirrorX + .003, centerZ + .0018], mirrorBottom + .003, mirrorTop - .003, shadow);
+
+  const stripRect = [stripX - stripWidth / 2, centerZ - stripSpan / 2, stripX + stripWidth / 2, centerZ + stripSpan / 2];
+  block(stripRect, mirrorBottom - .005, mirrorBottom, finishes.stripDiffuser);
 
   function basin() {
     const z = 1.276;
@@ -355,16 +386,21 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   } else {
     tubAndShower();
   }
-  const lampX = width * .58, lampZ = length * .61, top = interiorCeilingHeight;
+  const lampX = width * .50, lampZ = centerZ, top = interiorCeilingHeight;
   const ceilingShape = new THREE.Shape();
   ceilingShape.moveTo(inset, 0).lineTo(width, 0).lineTo(width, length).lineTo(0, length)
     .lineTo(0, wetDepth).lineTo(inset, wetDepth).closePath();
   const ceiling = mesh(new THREE.ShapeGeometry(ceilingShape).rotateX(Math.PI / 2), finishes.ceilingPanel);
   ceiling.position.y = top - .002;
   ceilingFittings.add(ceiling);
-  ceilingFittings.add(rounded([lampX - .063, lampZ - .517, lampX + .063, lampZ + .517], top - .013, top - .002, .004, satin));
-  ceilingFittings.add(rounded([lampX - .056, lampZ - .507, lampX + .056, lampZ + .507], top - .015, top - .012, .001, diffuser));
-  ceilingFittings.add(linearLight(0xfff8ee, 4.3, 1.014, .112, lampX, top - .016, lampZ, 0));
+  const panelSpan = 1.18, panelWidth = .20;
+  const panel = [lampX - panelWidth / 2, lampZ - panelSpan / 2, lampX + panelWidth / 2, lampZ + panelSpan / 2];
+  ceilingFittings.add(rounded([panel[0] - .007, panel[1] - .007, panel[2] + .007, panel[3] + .007],
+    top - .016, top - .002, .004, white));
+  ceilingFittings.add(rounded(panel, top - .019, top - .015, .002, diffuser));
+  const ceilingLight = linearLight(0xffe5cb, ceilingOutput, panelSpan, panelWidth, lampX, top - .020, lampZ, 0);
+  ceilingLight.name = '욕실 천장등';
+  lights.add(ceilingLight);
   const vent = mesh(new THREE.CylinderGeometry(.091, .091, .006, 48), satin);
   vent.position.set(width * .63, top - .007, wetDepth * .42);
   const cap = mesh(new THREE.CylinderGeometry(.087, .084, .009, 48), white);
@@ -372,20 +408,33 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   cap.position.y -= .006;
   ceilingFittings.add(vent, cap);
 
-  function setReflections(active) {
-    mirror.visible = active;
-    if (screenReflection) screenReflection.visible = active;
+  function setDetail(reflect, lightLevel) {
+    mirror.visible = reflect;
+    if (screenReflection) screenReflection.visible = reflect;
+    lights.visible = lightLevel > 0;
+    ceilingLight.intensity = ceilingOutput * lightLevel;
+    vanityLight.intensity = stripOutput * lightLevel;
+    // 절개 보기의 확산광과 실제 광원을 교차시켜 타일에 같은 빛이 두 번 더해지지 않게 한다.
+    wall.lightMapIntensity = 1 - lightLevel;
   }
+  setDetail(false, 0);
 
   return {
-    setReflections,
+    setWalkPosition(fromDoor, z) {
+      const withinLength = z >= 0 && z <= length;
+      const inside = withinLength && fromDoor >= 0 && fromDoor <= width;
+      const doorDistance = Math.hypot(fromDoor, Math.max(openingStart - z, 0, z - length));
+      const level = inside ? 1 : 1 - THREE.MathUtils.smoothstep(doorDistance, 0, .90);
+      setDetail(withinLength && fromDoor > -.7 && fromDoor <= width, level);
+    },
     setView(full, indoors, focus) {
       upperWalls.visible = full;
       upperFixtureWall.visible = full || focus;
       ceilingFittings.visible = indoors;
-      setReflections(focus);
+      setDetail(focus, focus ? 1 : 0);
     },
     dispose() {
+      wash.texture.dispose();
       mirror.geometry.dispose();
       mirror.dispose();
       if (screenReflection) {

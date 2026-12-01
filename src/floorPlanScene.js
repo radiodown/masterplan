@@ -8,6 +8,8 @@ import { roomFinishes } from './finishSchedule84b.js';
 import { makeInteriorFinishes, floorOcclusionUVs } from './interiorFinishes.js';
 import { makeWallCladding } from './wallFinishes.js';
 import { lightInterior } from './interiorLighting.js';
+import { instanceBuildingMeshes } from './buildingInstances.js';
+import { createFrameRequest } from './renderFrame.js';
 
 const wallTop = 0x696860;
 const planCenter = new THREE.Vector3(5.19, .42, 7.69);
@@ -274,8 +276,10 @@ export function makeBuilding(model, {
     ceiling.add(spot);
   }
 
+  const bathroomBounds = bathFixtures.group.children.map(room => new THREE.Box3().setFromObject(room));
+  const instances = instanceBuildingMeshes(model, new Set(parts.map(part => part.mesh)));
   return {
-    bathroomBounds: bathFixtures.group.children.map(room => new THREE.Box3().setFromObject(room)),
+    bathroomBounds,
     setWalkPosition: bathFixtures.setWalkPosition,
     setHeight(full, { indoors = false, focus, planView = false } = {}) {
       ceiling.visible = indoors;
@@ -291,8 +295,10 @@ export function makeBuilding(model, {
           mesh.position.y = (bottom + visibleTop) / 2;
         }
       }
+      instances.updateHeight();
     },
     dispose() {
+      instances.dispose();
       kitchen.dispose();
       bathFixtures.dispose();
       cladding.dispose();
@@ -322,7 +328,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   const model = new THREE.Group();
   scene.add(model);
   const lighting = lightInterior(scene, renderer);
-  const building = makeBuilding(model, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: render });
+  const building = makeBuilding(model, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender });
   const areaReview = makeAreaReview();
   scene.add(areaReview.group);
   const roomNames = new Map(rooms.map((room) => [room.id, roomName(room)]));
@@ -339,8 +345,8 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const projected = new THREE.Vector3();
-  let width = 1;
-  let height = 1;
+  let width = 0;
+  let height = 0;
   let mode = 'orbit';
   let focusedBathroom;
   let fullHeight = false;
@@ -350,16 +356,28 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   let rulerEnabled = false;
   let rulerStart;
   let rulerEnd;
-
-  function render() {
-    renderer.render(scene, camera);
+  const pickable = [];
+  let needsRender = false;
+  const frame = createFrameRequest(time => {
+    movement.advance(time);
+    if (needsRender) {
+      needsRender = false;
+      renderer.render(scene, camera);
+      positionRuler();
+    }
     updateHoverLabel();
-    positionRuler();
+  });
+
+  function requestRender() {
+    needsRender = true;
+    frame.request();
   }
 
   function resize(fitBathroom = false) {
-    width = Math.max(viewport.clientWidth, 1);
-    height = Math.max(viewport.clientHeight, 1);
+    const nextWidth = Math.max(viewport.clientWidth, 1), nextHeight = Math.max(viewport.clientHeight, 1);
+    if (width !== nextWidth || height !== nextHeight) renderer.setSize(nextWidth, nextHeight, false);
+    width = nextWidth;
+    height = nextHeight;
     const aspect = width / height;
     const halfHeight = mode === 'plan' ? Math.max(8.65, 6.1 / aspect) : Math.max(7.55, 8.65 / aspect);
     camera.left = -halfHeight * aspect;
@@ -371,12 +389,13 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
       camera.zoom = Math.min(controls.maxZoom, 2 * camera.right / (plan ? 2.4 : 3.2), 2 * halfHeight / (plan ? 3.1 : 3.6));
     }
     camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
-    render();
+    requestRender();
   }
 
   function updateWalls() {
     building.setHeight(fullHeight, { focus: mode === 'orbit' ? focusedBathroom : undefined, planView: mode === 'plan' });
+    pickable.length = 0;
+    model.traverseVisible(part => { if (part.isMesh) pickable.push(part); });
     lighting.updateShadows();
   }
 
@@ -412,7 +431,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   function zoom(factor) {
     camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
     camera.updateProjectionMatrix();
-    render();
+    requestRender();
   }
 
   function move(horizontal, vertical) {
@@ -434,21 +453,22 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     selectedSurface = roomSurfaces.find((surface) => surface.name === id);
     if (selectedSurface) selectedSurface.visible = true;
     if (focusedBathroom && focusedBathroom !== id) setView(mode, bathrooms[id] ? id : undefined);
-    else render();
+    else requestRender();
   }
 
   function setPickRay(x, y, pickWidth, pickHeight) {
     if (x < 0 || y < 0 || x >= pickWidth || y >= pickHeight) return false;
+    if (needsRender) {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+    }
     pointer.set(x * 2 / pickWidth - 1, 1 - y * 2 / pickHeight);
     raycaster.setFromCamera(pointer, camera);
     return true;
   }
 
   function hitModel() {
-    return raycaster.intersectObjects(model.children.filter(part => part.visible), true).find(({ object }) => {
-      for (let part = object; part; part = part.parent) if (!part.visible) return false;
-      return true;
-    });
+    return raycaster.intersectObjects(pickable, false)[0];
   }
 
   function roomAt(x, y, bounds) {
@@ -555,7 +575,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
       return;
     }
     hoverPointer = [event.clientX, event.clientY];
-    updateHoverLabel();
+    frame.request();
   }
 
   function cancelPointer() {
@@ -574,9 +594,10 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     else onPickRoom(roomAt(x, y, bounds));
   }
 
-  const movement = attachViewportMovement(viewport, () => mode, (side, forward, seconds) => panOrbit(controls, side, forward, seconds));
+  const movement = attachViewportMovement(viewport, () => mode,
+    (side, forward, seconds) => panOrbit(controls, side, forward, seconds), frame.request);
   setView('orbit');
-  controls.addEventListener('change', render);
+  controls.addEventListener('change', requestRender);
   viewport.addEventListener('pointerdown', startPointer);
   viewport.addEventListener('pointermove', movePointer);
   viewport.addEventListener('pointerup', movePointer);
@@ -593,12 +614,13 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     zoom, move, highlightRoom,
     setRulerEnabled, clearRuler,
     pickRulerAtCenter() { if (rulerEnabled) pickRuler(width / 2, height / 2, width, height); },
-    setFullHeight(full) { fullHeight = full; updateWalls(); render(); },
-    setAreaReview(visible) { areaReview.group.visible = visible; render(); },
+    setFullHeight(full) { fullHeight = full; updateWalls(); requestRender(); },
+    setAreaReview(visible) { areaReview.group.visible = visible; requestRender(); },
     dispose() {
       observer.disconnect();
       movement.dispose();
-      controls.removeEventListener('change', render);
+      frame.cancel();
+      controls.removeEventListener('change', requestRender);
       controls.dispose();
       viewport.removeEventListener('pointerdown', startPointer);
       viewport.removeEventListener('pointermove', movePointer);

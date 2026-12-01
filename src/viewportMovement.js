@@ -5,9 +5,9 @@ const movementKeys = new Map([
   ['ArrowUp', [0, 1]], ['ArrowDown', [0, -1]], ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]],
 ]);
 
-export function attachViewportMovement(viewport, getMode, move) {
+export function attachViewportMovement(viewport, getMode, move, requestFrame) {
   const heldKeys = new Map();
-  let animation, frameTime;
+  let frameTime;
 
   function moveHeldKeys(seconds) {
     let side = 0, forward = 0;
@@ -18,10 +18,11 @@ export function attachViewportMovement(viewport, getMode, move) {
     if (seconds > 0 && (side || forward)) move(side, forward, seconds);
   }
 
-  function animate(time) {
+  function advance(time) {
+    if (frameTime === undefined) return;
     moveHeldKeys(Math.min(.04, (time - frameTime) / 1000));
     frameTime = time;
-    animation = requestAnimationFrame(animate);
+    requestFrame();
   }
 
   function keyDown(event) {
@@ -32,10 +33,10 @@ export function attachViewportMovement(viewport, getMode, move) {
         event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     heldKeys.set(key, direction);
-    if (animation === undefined) {
+    if (frameTime === undefined) {
       moveHeldKeys(1 / 60);
       frameTime = performance.now();
-      animation = requestAnimationFrame(animate);
+      requestFrame();
     }
   }
 
@@ -46,8 +47,7 @@ export function attachViewportMovement(viewport, getMode, move) {
 
   function stop() {
     heldKeys.clear();
-    if (animation !== undefined) cancelAnimationFrame(animation);
-    animation = undefined;
+    frameTime = undefined;
   }
 
   viewport.addEventListener('keydown', keyDown);
@@ -55,7 +55,7 @@ export function attachViewportMovement(viewport, getMode, move) {
   viewport.addEventListener('blur', stop);
   window.addEventListener('blur', stop);
   return {
-    stop,
+    advance, stop,
     dispose() {
       stop();
       viewport.removeEventListener('keydown', keyDown);

@@ -117,10 +117,9 @@ export function makeBathroomFixtures(boxGeometry, surfaces) {
     },
     setWalkPosition({ x, z }) {
       for (const [id, interior] of interiors) {
-        const { plumbingX, oppositeX, backZ, entryZ } = bathrooms[id];
+        const { plumbingX, oppositeX, backZ } = bathrooms[id];
         const nearDoor = (x - oppositeX) * Math.sign(plumbingX - oppositeX);
-        interior.setReflections(nearDoor > -.7 && nearDoor <= Math.abs(plumbingX - oppositeX) &&
-          z >= backZ && z <= entryZ);
+        interior.setWalkPosition(nearDoor, z - backZ);
       }
     },
     dispose() {
