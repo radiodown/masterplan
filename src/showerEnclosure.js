@@ -25,7 +25,7 @@ const screenShader = {
     varying vec3 faceNormal;
     void main() {
       float facing = clamp(dot(normalize(toEye), normalize(faceNormal)), 0.0, 1.0);
-      float reflection = 0.075 + 0.83 * pow(1.0 - facing, 4.0);
+      float reflection = 0.078 + 0.83 * pow(1.0 - facing, 2.8);
       gl_FragColor = vec4(texture2DProj(tDiffuse, projected).rgb, reflection);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -72,6 +72,7 @@ export function addShowerEnclosure(room, plan, finishes, { mesh, block, rounded,
   fixed.add(block([wallX, -.010, start + .009, .010], .031, top + .002, satin));
   fixed.add(block([start, -.009, end, .009], .031, .049, satin));
   fixed.add(block([start, -.007, end, .007], top - .009, top + .001, chrome));
+  fixed.add(rounded([end - .004, -.006, end + .004, .006], bottom, top, .002, chrome));
   const reflection = new Reflector(new THREE.PlaneGeometry(end - start, top - bottom), {
     shader: screenShader, textureWidth: 512, textureHeight: 512, clipBias: .001, multisample: 0,
   });
@@ -122,7 +123,27 @@ export function addShowerEnclosure(room, plan, finishes, { mesh, block, rounded,
   rounded([headX - .132, mixerZ - .132, headX + .132, mixerZ + .132], 2.110, 2.125, .005, chrome);
   block([headX - .126, mixerZ - .126, headX + .126, mixerZ + .126], 2.108, 2.111, shadow);
   mesh(rainSprayPlate(), satin).position.set(headX, 2.1075, mixerZ);
-  handShower(mixerX, mixerY, mixerZ - .067, mixerZ + .207, 1.82);
+  handShower(mixerX, mixerY, mixerZ - .067, mixerZ, 1.82);
+  const shelfFace = new THREE.Shape(), radius = .215, shelfY = 1.17;
+  shelfFace.moveTo(0, 0).lineTo(radius, 0).absarc(0, 0, radius, 0, Math.PI / 2, false).closePath();
+  for (const [x, depth] of [[.04, .04], [.04, .10], [.10, .04], [.10, .10], [.046, .16], [.16, .046]]) {
+    const hole = new THREE.Path();
+    hole.absarc(x, depth, .0035, 0, Math.PI * 2, true);
+    shelfFace.holes.push(hole);
+  }
+  const shelf = mesh(new THREE.ExtrudeGeometry(shelfFace, { depth: .005, bevelEnabled: false, curveSegments: 24 }), satin);
+  shelf.rotation.x = Math.PI / 2;
+  shelf.position.set(wallX + .004, shelfY, .004);
+  const lip = new THREE.Shape();
+  lip.absarc(0, 0, radius, 0, Math.PI / 2, false);
+  lip.absarc(0, 0, radius - .004, Math.PI / 2, 0, true);
+  lip.closePath();
+  const edge = mesh(new THREE.ExtrudeGeometry(lip, { depth: .018, bevelEnabled: false, curveSegments: 24 }), chrome);
+  edge.rotation.x = Math.PI / 2;
+  edge.position.copy(shelf.position);
+  edge.position.y += .018;
+  rounded([wallX, .090, wallX + .023, .131], shelfY - .012, shelfY + .009, .003, chrome);
+  rounded([wallX + .09, 0, wallX + .131, .023], shelfY - .012, shelfY + .009, .003, chrome);
   floorDrain(wallX + .23, .65, shadow, satin);
   return reflection;
 }

@@ -70,6 +70,17 @@
 .floor-sheet h2 { display: flex; align-items: center; gap: 7px; font-size: 1rem; }
 .floor-sheet h2 svg { color: var(--accent); }
 .floor-sheet-reference { margin-top: 7px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.floor-finishes { margin-top: 16px; padding: 14px 0 0; border-top: 1px solid var(--border); }
+.floor-finishes h3 { font-size: .92rem; }
+.floor-finishes ul { display: grid; gap: 9px; margin: 12px 0; padding: 0; list-style: none; }
+.floor-finishes li { display: flex; gap: 10px; align-items: center; font-size: .79rem; line-height: 1.4; overflow-wrap: anywhere; }
+.floor-finishes small { display: block; color: var(--muted); font-size: .72rem; }
+.finish-swatch { flex: 0 0 36px; height: 36px; border-radius: 5px; box-shadow: inset 0 0 0 1px #342f241c; background-size: 130px; background-position: center; }
+.floor-finishes a { display: inline-flex; align-items: center; gap: 2px; font-size: .77rem; color: var(--accent); }
+.floor-finishes .floor-render { display: block; position: relative; margin-bottom: 10px; overflow: hidden; border-radius: 6px; }
+.floor-render img { display: block; width: 100%; height: auto; }
+.floor-render span { position: absolute; right: 6px; bottom: 6px; display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-radius: 4px; color: var(--ink); background: #fffffff0; }
+.finish-links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .floor-sheet dl { margin-top: 13px; }
 .floor-sheet dl div { padding: 10px 0; border-top: 1px solid #e8ede8; }
 .floor-sheet dt { font-size: .8rem; color: var(--muted); }

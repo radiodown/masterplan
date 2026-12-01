@@ -1,15 +1,20 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { balconyDoor, bathrooms, bathServiceBoundary, doorLeaf, doors, exampleRefrigerator, exclusiveAreaBoundary, facadeOpenings, interiorCeilingHeight, interiorWalls, kitchenWorktop, outline, perimeterWalls, refrigeratorCabinet, roomName, rooms, structure, unitInteriorBoundary } from './floorPlan84b.js';
+import { balconyDoor, bathrooms, bathServiceBoundary, doorLeaf, doors, exampleRefrigerator, exclusiveAreaBoundary, facadeOpenings, floorSurfaceHeight, interiorCeilingHeight, interiorWalls, outline, perimeterWalls, refrigeratorCabinet, roomName, rooms, structure, unitInteriorBoundary } from './floorPlan84b.js';
 import { makeBathroomFixtures } from './bathroomScene.js';
+import { makeKitchen } from './kitchenScene.js';
 import { attachViewportMovement, panOrbit } from './viewportMovement.js';
+import { roomFinishes } from './finishSchedule84b.js';
+import { makeInteriorFinishes, floorOcclusionUVs } from './interiorFinishes.js';
+import { makeWallCladding } from './wallFinishes.js';
+import { lightInterior } from './interiorLighting.js';
 
-const wallTop = 0x53655e;
+const wallTop = 0x696860;
 const planCenter = new THREE.Vector3(5.19, .42, 7.69);
 const orbitCenter = new THREE.Vector3(4.32, .42, 8.14);
 
 function material(color, options) {
-  return new THREE.MeshLambertMaterial({ color, ...options });
+  return new THREE.MeshStandardMaterial({ color, roughness: .79, ...options });
 }
 
 function floorShape(boundary) {
@@ -55,61 +60,50 @@ function makeAreaReview() {
   };
 }
 
-function woodFinish() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 512;
-  const context = canvas.getContext('2d');
-  const tones = ['#e6d5bb', '#dfcbb0', '#e8d9c1', '#e2cfb3', '#e5d3b9'];
-  for (let row = 0; row < 24; row++) {
-    const top = row * 512 / 24;
-    context.fillStyle = tones[row % tones.length];
-    context.fillRect(0, top, 512, 512 / 24 + 1);
-    context.fillStyle = '#bba88d';
-    context.fillRect(0, top, 512, 1);
-    const joint = (row * 67 + 34) % 256;
-    context.fillRect(joint, top, 1, 512 / 24);
-    context.fillRect(joint + 256, top, 1, 512 / 24);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1 / 3.6, 1 / 3.6);
-  texture.anisotropy = 4;
-  return texture;
-}
-
-export function makeBuilding(model, { openFridgeBay = false } = {}) {
+export function makeBuilding(model, {
+  openFridgeBay = false, basicKitchen = new URLSearchParams(globalThis.location?.search).get('finish') === 'basic',
+  anisotropy = 4, onFinishLoad = () => {},
+} = {}) {
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
-  const texture = woodFinish();
+  const library = makeInteriorFinishes(anisotropy, onFinishLoad);
+  const finishes = library.materials;
+  const cladding = makeWallCladding(model, finishes);
   const top = material(wallTop);
-  const wall = material(0xf2f0e8);
-  const partition = material(0xf9f5eb);
+  const wall = material(0xe5e2da);
+  const partition = material(0xeae6df);
   const surfaces = {
     concrete: [wall, wall, top, wall, wall, wall],
     partition: [partition, partition, top, partition, partition, partition],
-    entry: material(0xafb8ae), utility: material(0xced3ca), shaft: material(0x626e72),
-    frame: material(0x547078), glass: material(0x82bfc9, { transparent: true, opacity: .5, depthWrite: false }),
-    door: material(0xc19d74), entrance: material(0x526861),
-    cabinetry: material(0x8ea393), worktop: material(0xf3eee1),
-    tallCabinet: material(0xf2f0eb), cabinetBacking: material(0xe5e3dd),
-    trim: material(0xb2b8b1), counterInset: material(0x728e8f),
+    shaft: material(0x646964),
+    frame: material(0xe9ebe0, { roughness: .44 }),
+    gasket: material(0x686c67, { roughness: .78 }),
+    glass: material(0xdde7e6, { roughness: .12, transparent: true, opacity: .14, depthWrite: false }),
+    door: finishes.trim, entryStone: finishes.entryStone, entrance: material(0x625e58),
+    tallCabinet: finishes.cabinetPet, cabinetBacking: material(0xdedbd5),
+    trim: material(0xb5b5af, { metalness: .48, roughness: .36 }),
   };
   const parts = [];
-  const floorGeometries = [];
+  const geometries = [];
+  const ceiling = new THREE.Group();
+  ceiling.visible = false;
+  model.add(ceiling);
 
-  function coverFloor(boundary, height, surface, bathroom) {
-    const geometry = new THREE.ShapeGeometry(floorShape(boundary));
-    if (bathroom) {
-      const uv = geometry.getAttribute('uv');
-      for (let i = 0; i < uv.count; i++) {
-        uv.setXY(i, (uv.getX(i) - bathroom.oppositeX) / .3, (uv.getY(i) + bathroom.backZ) / .3);
-      }
+  function cover(boundary, height, surface, { overhead = false, origin = [0, 0] } = {}) {
+    const shape = overhead ? new THREE.Shape(boundary.map(([x, z]) => new THREE.Vector2(x, z))) : floorShape(boundary);
+    const geometry = new THREE.ShapeGeometry(shape).rotateX(overhead ? Math.PI / 2 : -Math.PI / 2);
+    const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      const x = position.getX(i), z = position.getZ(i);
+      if (surface === finishes.plank) uv.setXY(i, z, -x);
+      else uv.setXY(i, x - origin[0], origin[1] - z);
     }
+    if (surface.aoMap) floorOcclusionUVs(geometry);
     const mesh = new THREE.Mesh(geometry, surface);
-    mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = height;
-    model.add(mesh);
-    floorGeometries.push(geometry);
+    mesh.receiveShadow = true;
+    mesh.castShadow = overhead && surface === finishes.ceilingPaper;
+    (overhead ? ceiling : model).add(mesh);
+    geometries.push(geometry);
   }
 
   function block(rect, bottom, topHeight, finish, { rotation = 0, cut = true, fixtureWall } = {}) {
@@ -118,6 +112,8 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
     mesh.position.set((x1 + x2) / 2, (bottom + topHeight) / 2, (z1 + z2) / 2);
     mesh.scale.set(x2 - x1, topHeight - bottom, z2 - z1);
     mesh.rotation.y = rotation;
+    mesh.castShadow = mesh.receiveShadow = finish !== 'glass';
+    if (finish === 'concrete' || finish === 'partition') cladding.addWall(rect, bottom, topHeight);
     model.add(mesh);
     if (cut) parts.push({ mesh, bottom, topHeight, fixtureWall });
   }
@@ -152,6 +148,17 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
       const middle = (start + end) / 2;
       windowPart(profile(middle - .023, middle + .023, .085), bottom, head, 'frame');
       windowPart(profile(start + .045, end - .045, .02), bottom + .045, head - .045, 'glass');
+      for (const [a, b] of [[start + .045, start + .051], [middle - .029, middle + .029], [end - .051, end - .045]]) {
+        windowPart(profile(a, b, .036), bottom + .045, head - .045, 'gasket');
+      }
+      for (const y of [bottom + .045, head - .051]) windowPart(profile(start + .045, end - .045, .036), y, y + .006, 'gasket');
+      const inside = alongX ? z1 : x1;
+      const reveal = (a, b, lip = 0) => alongX
+        ? [a, inside - lip, b, axis - .038] : [inside - lip, a, axis - .038, b];
+      windowPart(reveal(start, end, .015), bottom, bottom + .014, 'frame');
+      windowPart(reveal(start, end), head - .014, head, 'frame');
+      windowPart(reveal(start, start + .012), bottom + .014, head - .014, 'frame');
+      windowPart(reveal(end - .012, end), bottom + .014, head - .014, 'frame');
     }
   }
 
@@ -178,19 +185,23 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
 
   const slabGeometry = new THREE.ExtrudeGeometry(floorShape(outline), { depth: structure.slab, bevelEnabled: false });
   slabGeometry.rotateX(-Math.PI / 2);
-  const slabMaterial = material(0xa1aca2);
-  const woodMaterial = material(0xffffff, { map: texture });
+  const slabMaterial = material(0xa9a69c);
   const slab = new THREE.Mesh(slabGeometry, slabMaterial);
   slab.position.y = -structure.slab;
   model.add(slab);
 
-  const bathFixtures = makeBathroomFixtures(boxGeometry);
-  coverFloor(unitInteriorBoundary, .006, woodMaterial);
-  for (const { id, boundary, surface } of rooms) {
-    if (surface) coverFloor(boundary, .015, bathrooms[id] ? bathFixtures.floor : surfaces[surface], bathrooms[id]);
+  const bathFixtures = makeBathroomFixtures(boxGeometry, finishes);
+  cover(unitInteriorBoundary, floorSurfaceHeight(), finishes.plank);
+  cover(outline, interiorCeilingHeight, finishes.ceilingPaper, { overhead: true });
+  for (const room of rooms) {
+    if (!room.surface) continue;
+    const { floor } = roomFinishes(room);
+    const bath = bathrooms[room.id];
+    cover(room.boundary, floorSurfaceHeight(room), finishes[floor], { origin: bath ? [bath.oppositeX, bath.backZ] : room.boundary[0] });
+    if (room.surface === 'utility') cover(room.boundary, interiorCeilingHeight - .002, finishes.balconyPaint, { overhead: true });
   }
-  coverFloor(bathServiceBoundary, .012, surfaces.shaft);
-  block([1.62, 5.255, 1.972, 6.365], -.012, .015, 'entry');
+  cover(bathServiceBoundary, .012, surfaces.shaft);
+  block([1.62, 5.255, 1.972, 6.365], -.012, .015, 'entryStone');
   for (const rect of perimeterWalls) block(rect, 0, interiorCeilingHeight, 'concrete');
   for (const rect of interiorWalls) {
     const fixtureWall = Object.keys(bathrooms).find(id => {
@@ -207,13 +218,20 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
   for (const door of doors) addDoor(door);
   opening(balconyDoor, .025, 2.13, 'partition');
   glazing(balconyDoor, .025, 2.13);
+  cladding.build();
 
   const { endPanels, storage, backPanel, opening: fridgeOpening, openingHeight, height: cabinetHeight } = refrigeratorCabinet;
   const fullCabinet = { cut: false };
   for (const rect of endPanels) block(rect, .02, cabinetHeight, 'tallCabinet', fullCabinet);
-  const headerBottom = openingHeight + .018;
-  block(backPanel, .02, headerBottom, 'cabinetBacking', fullCabinet);
-  block([fridgeOpening[0], backPanel[1], fridgeOpening[2], fridgeOpening[3]], headerBottom, cabinetHeight, 'tallCabinet', fullCabinet);
+  block(backPanel, .02, openingHeight, 'cabinetBacking', fullCabinet);
+  const [bayLeft, , bayRight, bayFront] = fridgeOpening;
+  const doorWidth = (bayRight - bayLeft) / 3;
+  block([bayLeft, backPanel[1], bayRight, bayFront - .020], openingHeight, cabinetHeight, 'tallCabinet', fullCabinet);
+  block([bayLeft, bayFront - .020, bayRight, bayFront], openingHeight, openingHeight + .012, 'tallCabinet', fullCabinet);
+  for (let i = 0; i < 3; i++) {
+    block([bayLeft + doorWidth * i + .002, bayFront - .020, bayLeft + doorWidth * (i + 1) - .002, bayFront],
+      openingHeight + .015, cabinetHeight, 'tallCabinet', fullCabinet);
+  }
   const [left, back, right, front] = storage;
   block([left, back, right, front - .018], .02, cabinetHeight, 'tallCabinet', fullCabinet);
   const middle = (left + right) / 2;
@@ -231,18 +249,38 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
     }
   }
 
-  for (const rect of kitchenWorktop.sections) {
-    block(rect, .02, .87, 'cabinetry');
-    block(rect, .87, .91, 'worktop');
+  const kitchen = makeKitchen(boxGeometry, basicKitchen
+    ? { ...finishes, upperCabinet: finishes.cabinetPet, worktop: finishes.basicWorktop }
+    : finishes);
+  model.add(bathFixtures.group, kitchen.group);
+
+  // 13쪽 기본 거실등은 두 장, 침실등은 한 장의 확산판입니다.
+  const lampFrame = material(0xe7e5df, { roughness: .44 });
+  const diffuser = new THREE.MeshBasicMaterial({ color: 0xfffaf1, toneMapped: false });
+  const downlight = new THREE.CylinderGeometry(.084, .084, .013, 32);
+  geometries.push(downlight);
+  for (const [x, z, width, depth] of [[5.78, 12.80, .68, .44], [6.57, 12.80, .68, .44],
+    [1.93, 12.10, .55, .55], [6.53, 4.74, .55, .55], [5.96, 1.70, .55, .55]]) {
+    for (const [surface, inset, drop] of [[lampFrame, 0, .028], [diffuser, .025, .033]]) {
+      const panel = new THREE.Mesh(boxGeometry, surface);
+      panel.scale.set(width - inset, drop, depth - inset);
+      panel.position.set(x, interiorCeilingHeight - drop / 2, z);
+      ceiling.add(panel);
+    }
   }
-  block(kitchenWorktop.sink, .907, .918, 'counterInset');
-  block(kitchenWorktop.cooktop, .907, .918, 'trim');
-  model.add(bathFixtures.group);
+  for (const [x, z] of [[4.47, 4.5], [4.47, 6.6], [4.47, 8.15], [6.05, 9.12], [8.05, 9.12], [9.48, 9.12]]) {
+    const spot = new THREE.Mesh(downlight, diffuser);
+    spot.position.set(x, interiorCeilingHeight - .009, z);
+    ceiling.add(spot);
+  }
 
   return {
     bathroomBounds: bathFixtures.group.children.map(room => new THREE.Box3().setFromObject(room)),
     setWalkPosition: bathFixtures.setWalkPosition,
-    setHeight(full, { indoors = false, focus } = {}) {
+    setHeight(full, { indoors = false, focus, planView = false } = {}) {
+      ceiling.visible = indoors;
+      kitchen.uppers.visible = !planView || full;
+      cladding.setHeight(full);
       bathFixtures.setView(full, indoors, focus);
       for (const { mesh, bottom, topHeight, fixtureWall } of parts) {
         const limit = full || (focus && fixtureWall === focus) ? interiorCeilingHeight : structure.cutHeight;
@@ -255,13 +293,16 @@ export function makeBuilding(model, { openFridgeBay = false } = {}) {
       }
     },
     dispose() {
+      kitchen.dispose();
       bathFixtures.dispose();
+      cladding.dispose();
       boxGeometry.dispose();
       slabGeometry.dispose();
-      for (const geometry of floorGeometries) geometry.dispose();
-      texture.dispose();
-      const materials = new Set([...Object.values(surfaces).flat(), slabMaterial, woodMaterial]);
+      for (const geometry of geometries) geometry.dispose();
+      const materials = new Set([...Object.values(surfaces).flat(), slabMaterial, lampFrame, diffuser]);
+      for (const finish of Object.values(finishes)) materials.delete(finish);
       for (const surface of materials) surface.dispose();
+      library.dispose();
     },
   };
 }
@@ -280,15 +321,12 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   controls.rotateSpeed = .7;
   const model = new THREE.Group();
   scene.add(model);
-  const building = makeBuilding(model);
+  const lighting = lightInterior(scene, renderer);
+  const building = makeBuilding(model, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: render });
   const areaReview = makeAreaReview();
   scene.add(areaReview.group);
-  scene.add(new THREE.HemisphereLight(0xfffaf0, 0x9eaeb8, 2));
-  const sunlight = new THREE.DirectionalLight(0xfff1d9, 1.35);
-  sunlight.position.set(-8, 14, -6);
-  scene.add(sunlight);
   const roomNames = new Map(rooms.map((room) => [room.id, roomName(room)]));
-  const highlight = new THREE.MeshBasicMaterial({ color: 0x36ad7d, opacity: .5, transparent: true, depthWrite: false });
+  const highlight = new THREE.MeshBasicMaterial({ color: 0x36ad7d, opacity: .16, transparent: true, depthWrite: false });
   const roomSurfaces = rooms.map(({ id, boundary }) => {
     const mesh = new THREE.Mesh(new THREE.ShapeGeometry(floorShape(boundary)), highlight);
     mesh.name = id;
@@ -338,7 +376,8 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   }
 
   function updateWalls() {
-    building.setHeight(fullHeight, { focus: mode === 'orbit' ? focusedBathroom : undefined });
+    building.setHeight(fullHeight, { focus: mode === 'orbit' ? focusedBathroom : undefined, planView: mode === 'plan' });
+    lighting.updateShadows();
   }
 
   function setView(nextMode, bathroomId) {
@@ -347,9 +386,10 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     focusedBathroom = bathroomId;
     const plan = mode === 'plan';
     updateWalls();
+    lighting.setPlanView(plan);
     areaReview.setPlanView(plan);
     const bath = bathrooms[bathroomId];
-    highlight.opacity = bath ? .05 : .5;
+    highlight.opacity = bath ? .04 : .16;
     const offset = plan ? new THREE.Vector3(0, 23, .027) : new THREE.Vector3(11.5, 17, 18);
     if (bath) {
       controls.target.set((bath.plumbingX + bath.oppositeX) / 2, .45, (bath.backZ + bath.entryZ) / 2);
@@ -571,6 +611,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
       highlight.dispose();
       areaReview.dispose();
       building.dispose();
+      lighting.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },

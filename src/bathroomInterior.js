@@ -5,47 +5,6 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { doors, interiorCeilingHeight, structure } from './floorPlan84b.js';
 import { addShowerEnclosure } from './showerEnclosure.js';
 
-// 텍스처 한 장이 가로·세로 1.2 m입니다. 바닥은 300각, 벽은 600 × 300 모듈입니다.
-const tileSpan = 1.2;
-
-function stoneTiles(columns, base, grout) {
-  const size = 512, rows = 4;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const pixels = ctx.createImageData(size, size);
-  let seed = 217;
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296 - .5;
-  }
-  const field = Float32Array.from({ length: 16 * 16 }, random);
-  const slabs = Float32Array.from({ length: columns * rows }, random);
-  const tileWidth = size / columns, tileHeight = size / rows;
-  for (let y = 0; y < size; y++) {
-    const iy = Math.floor(y / 32), fy = (y % 32) / 32;
-    const tileRow = Math.floor(y / tileHeight) * columns;
-    for (let x = 0; x < size; x++) {
-      const ix = Math.floor(x / 32), fx = (x % 32) / 32;
-      const next = (ix + 1) % 16, row = iy * 16, nextRow = ((iy + 1) % 16) * 16;
-      const cloud = THREE.MathUtils.lerp(
-        THREE.MathUtils.lerp(field[row + ix], field[row + next], fx),
-        THREE.MathUtils.lerp(field[nextRow + ix], field[nextRow + next], fx), fy);
-      const grain = cloud * 7 + random() * 6 + slabs[tileRow + Math.floor(x / tileWidth)] * 5;
-      const joint = x % tileWidth === 0 || y % tileHeight === 0;
-      const offset = (y * size + x) * 4;
-      for (let c = 0; c < 3; c++) pixels.data[offset + c] = joint ? grout[c] : base[c] + grain;
-      pixels.data[offset + 3] = 255;
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const map = new THREE.CanvasTexture(canvas);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
-
 // 금속 수전에는 타일 벽과 긴 조명에서 오는 하이라이트를 줍니다.
 function metalEnvironment() {
   const canvas = document.createElement('canvas');
@@ -98,13 +57,8 @@ function showerSprayPlate(radius) {
 }
 
 export function makeBathroomFinishes() {
-  const wallMap = stoneTiles(2, [207, 194, 177], [229, 219, 204]);
-  const floorMap = stoneTiles(4, [173, 159, 145], [218, 206, 191]);
-  floorMap.repeat.set(.3 / tileSpan, .3 / tileSpan);
   const environment = metalEnvironment();
   const standard = (color, roughness, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
-  const wall = standard(0xffffff, .72, { map: wallMap });
-  const floor = standard(0xffffff, .84, { map: floorMap });
   const glaze = new THREE.MeshPhysicalMaterial({ color: 0xf1efed, vertexColors: true, roughness: .26, clearcoat: .24,
     clearcoatRoughness: .18, envMap: environment, envMapIntensity: .22 });
   const stone = standard(0xd3c8b9, .57);
@@ -115,17 +69,18 @@ export function makeBathroomFinishes() {
   const contact = new THREE.MeshBasicMaterial({ color: 0x4b4138, alphaMap: contactMap, transparent: true, opacity: .34, depthWrite: false });
   const glass = standard(0xcecbc5, .06, { metalness: .96, envMap: environment });
   const white = standard(0xf2eee8, .54, { emissive: 0x56514c });
-  const warmLED = new THREE.MeshBasicMaterial({ color: 0xffecd3, toneMapped: false });
+  const ceilingPanel = standard(0xf4f1ee, .31, { envMap: environment, envMapIntensity: .32, emissive: 0xb4aea6 });
   const diffuser = new THREE.MeshBasicMaterial({ color: 0xfffaf1, toneMapped: false });
   const clearGlass = new THREE.MeshPhysicalMaterial({ color: 0xe6eeeb, metalness: .08, roughness: .06,
     envMap: environment, transparent: true, opacity: .085, depthWrite: false, side: THREE.DoubleSide });
   clearGlass.forceSinglePass = true;
   const glassEdge = standard(0xabc4bb, .20, { metalness: .34, envMap: environment, transparent: true, opacity: .63, depthWrite: false });
-  const materials = { wall, floor, glaze, stone, chrome, satin, shadow, contact, glass, white, warmLED, diffuser, clearGlass, glassEdge };
+  const materials = { glaze, stone, chrome, satin, shadow, contact,
+    glass, white, ceilingPanel, diffuser, clearGlass, glassEdge };
   if (!THREE.UniformsLib.LTC_HALF_1) RectAreaLightUniformsLib.init();
   return { ...materials, dispose() {
     for (const material of Object.values(materials)) material.dispose();
-    for (const texture of [wallMap, floorMap, environment, contactMap]) texture.dispose();
+    for (const texture of [environment, contactMap]) texture.dispose();
   } };
 }
 
@@ -137,7 +92,8 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   const hasShowerEnclosure = plan.fixture === 'shower';
   const door = doors.find(item => item.bathroom === roomId);
   const openingStart = door.rect[1] - plan.backZ;
-  const { wall, glaze, stone, chrome, satin, shadow, contact, glass, white, warmLED, diffuser } = finishes;
+  const { glaze, stone, chrome, satin, shadow, contact, glass, white, diffuser } = finishes;
+  const wall = hasShowerEnclosure ? finishes.primaryWall : finishes.wall;
   const upperWalls = new THREE.Group(), upperFixtureWall = new THREE.Group(), ceilingFittings = new THREE.Group();
   room.add(upperWalls, upperFixtureWall, ceilingFittings);
 
@@ -179,7 +135,7 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
     ], 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
       u, bottom, u + run, bottom, u + run, top, u, top,
-    ].map(v => v / tileSpan), 2));
+    ], 2));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     geometry.computeVertexNormals();
     const face = mesh(geometry, wall);
@@ -209,30 +165,30 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   mirror.rotation.y = Math.PI / 2;
   room.add(mirror);
   block([mirrorX, centerZ - .0018, mirrorX + .003, centerZ + .0018], mirrorBottom + .003, mirrorTop - .003, shadow);
-  block([.100, start + .014, .143, end - .014], mirrorBottom - .012, mirrorBottom, satin);
-  block([.104, start + .020, .139, end - .020], mirrorBottom - .015, mirrorBottom - .012, warmLED);
-  room.add(linearLight(0xffe4c8, 12, end - start - .04, .035, .121, mirrorBottom - .016, centerZ, -.30));
 
   function basin() {
     const z = 1.276;
     shadeContact(.1045, .61, z, .66, .68, true);
     shadeContact(.34, .017, z, .62, .70);
-    // 벽걸이 세면대의 반다리와 일체형 수전 받침, 배수부까지 이어지는 볼입니다.
-    ceramic(hasShowerEnclosure ? [
-      [.416, [.106, 1.102, .398, 1.451], 5, .78],
-      [.428, [.104, 1.094, .413, 1.459], 6, .88],
-      [.606, [.103, 1.077, .437, 1.476], 8, .94],
-      [.654, [.102, 1.073, .447, 1.48], 8, .93],
+    if (!hasShowerEnclosure) {
+      ceramic([
+        [.354, [.106, z - .104, .244, z + .104], 5, .76],
+        [.38, [.103, z - .118, .262, z + .118], 6, .87],
+        [.59, [.101, z - .137, .302, z + .137], 7, .94],
+        [.647, [.101, z - .154, .317, z + .154], 7, .91],
+      ], glaze);
+    }
+    // 부부욕실 세면기의 긴 앞치마는 윗테두리에서 아랫면까지 한 장의 도기로 이어집니다.
+    const apron = hasShowerEnclosure ? [
+      [.455, [.107, 1.086, .458, 1.467], 8, .82],
+      [.465, [.104, 1.077, .476, 1.476], 9, .91],
+      [.631, [.101, 1.048, .506, 1.505], 11, .94],
     ] : [
-      [.354, [.106, z - .104, .244, z + .104], 5, .76],
-      [.38, [.103, z - .118, .262, z + .118], 6, .87],
-      [.59, [.101, z - .137, .302, z + .137], 7, .94],
-      [.647, [.101, z - .154, .317, z + .154], 7, .91],
-    ], glaze);
-    ceramic([
       [.631, [.106, 1.087, .419, 1.466], 5, .76],
       [.647, [.103, 1.076, .446, 1.477], 6, .88],
-      [.766, [.101, 1.022, .536, 1.531], 11, .96],
+    ];
+    ceramic([
+      ...apron, [.766, [.101, 1.022, .536, 1.531], 11, .96],
       [.813, [.101, 1.016, .54, 1.537], 13, .99],
       [.826, [.102, 1.018, .538, 1.535], 13, 1],
       [.826, [.197, 1.043, .514, 1.51], 7, 1],
@@ -246,11 +202,18 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
     rod([.293, .694, z], [.293, .697, z], .020, chrome);
     rod([.211, .789, z], [.215, .789, z], .009, shadow);
     rounded([.122, z - .026, .176, z + .026], .826, .835, .005, chrome);
-    rounded([.127, z - .021, .172, z + .021], .834, .949, .006, chrome);
+    if (hasShowerEnclosure) rod([.149, .834, z], [.149, .949, z], .023, chrome);
+    else rounded([.127, z - .021, .172, z + .021], .834, .949, .006, chrome);
     rounded([.143, z - .018, .249, z + .018], .912, .937, .005, chrome);
     rod([.231, .908, z], [.231, .912, z], .012, satin);
     rounded([.124, z - .012, .204, z + .012], .952, .961, .004, chrome);
-    floorDrain(.60, 1.19, shadow, satin);
+    if (hasShowerEnclosure) {
+      block([.572, 1.133, .628, 1.247], .0155, .018, satin);
+      block([.575, 1.137, .625, 1.243], .018, .019, shadow);
+      block([.581, 1.144, .619, 1.236], .019, .020, satin);
+    } else {
+      floorDrain(.60, 1.19, shadow, satin);
+    }
   }
 
   function toilet() {
@@ -322,16 +285,19 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
   }
 
   function handShower(x, mixerY, outletZ, railZ, headHeight) {
-    const railX = inset + .059;
-    for (const y of [headHeight - .805, headHeight - .045]) {
-      rod([inset, y, railZ], [inset + .009, y, railZ], .027, satin);
-      rod([inset + .009, y, railZ], [railX, y, railZ], .016, chrome);
+    const railX = hasShowerEnclosure ? x : inset + .059;
+    const wandZ = railZ + (hasShowerEnclosure ? .084 : .023);
+    if (!hasShowerEnclosure) {
+      for (const y of [headHeight - .805, headHeight - .045]) {
+        rod([inset, y, railZ], [inset + .009, y, railZ], .027, satin);
+        rod([inset + .009, y, railZ], [railX, y, railZ], .016, chrome);
+      }
+      rod([railX, headHeight - .85, railZ], [railX, headHeight + .005, railZ], .010, chrome);
     }
-    rod([railX, headHeight - .85, railZ], [railX, headHeight + .005, railZ], .010, chrome);
     rod([railX, headHeight - .22, railZ], [railX, headHeight - .175, railZ], .018, satin);
-    rod([railX, headHeight - .198, railZ], [railX + .047, headHeight - .198, railZ + .02], .013, chrome);
-    const wand = [railX + .04, headHeight - .25, railZ + .023];
-    const head = new THREE.Vector3(railX + .137, headHeight, railZ + .023);
+    rod([railX, headHeight - .198, railZ], [railX + .047, headHeight - .198, wandZ], .013, chrome);
+    const wand = [railX + .04, headHeight - .25, wandZ];
+    const head = new THREE.Vector3(railX + .137, headHeight, wandZ);
     rod(wand, head.toArray(), .013, chrome);
     const normal = new THREE.Vector3(.86, -.51, 0).normalize();
     const face = head.clone().addScaledVector(normal, .020);
@@ -343,9 +309,15 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
     const hosePoints = [[x, mixerY - .025, outletZ], [x + .021, mixerY - .135, outletZ + .004], [x + .058, mixerY - .279, outletZ - .028],
       [x + .072, mixerY - .30, outletZ - .099], [x + .074, mixerY - .18, outletZ - .129], [x + .054, mixerY + .26, outletZ - .037],
       [railX + .058, headHeight - .555, railZ - .065], wand];
-    const path = new THREE.CatmullRomCurve3(hosePoints.map(p => new THREE.Vector3(...p)));
+    metalHose(hosePoints, .008);
+    rod([x, mixerY - .053, outletZ], [x, mixerY - .019, outletZ], .012, chrome);
+    rod([wand[0], wand[1] - .035, wand[2]], wand, .011, chrome);
+  }
+
+  function metalHose(points, radius) {
+    const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
     const rings = Math.ceil(path.getLength() / .009) * 3;
-    const hose = new THREE.TubeGeometry(path, rings, .008, 8, false);
+    const hose = new THREE.TubeGeometry(path, rings, radius, 8, false);
     const vertices = hose.getAttribute('position'), normals = hose.getAttribute('normal');
     const point = new THREE.Vector3(), hoseNormal = new THREE.Vector3();
     for (let ring = 1; ring < rings; ring += 3) {
@@ -357,19 +329,39 @@ export function addBathroomInterior(room, roomId, plan, finishes, { mesh, block,
     }
     hose.computeVertexNormals();
     mesh(hose, satin);
-    rod([x, mixerY - .053, outletZ], [x, mixerY - .019, outletZ], .012, chrome);
-    rod([wand[0], wand[1] - .035, wand[2]], wand, .011, chrome);
+  }
+
+  function cleaningSprayer() {
+    const wallX = .104, z = 1.675;
+    rod([wallX, .58, z + .047], [.119, .58, z + .047], .026, satin);
+    rod([.119, .58, z + .047], [.173, .58, z + .047], .014, chrome);
+    rod([.164, .552, z + .047], [.164, .589, z + .047], .013, satin);
+    rod([wallX, .835, z], [.150, .835, z], .016, chrome);
+    rod([.146, .824, z], [.169, .846, z], .018, satin);
+    rod([.158, .775, z], [.176, .903, z], .012, chrome);
+    rod([.176, .903, z], [.206, .900, z], .014, chrome);
+    rod([.205, .900, z], [.216, .887, z], .012, satin);
+    rounded([.169, z - .007, .179, z + .007], .836, .891, .003, chrome);
+    metalHose([[.164, .553, z + .047], [.173, .391, z + .080], [.197, .245, z + .065],
+      [.218, .211, z + .002], [.217, .271, z - .071], [.184, .509, z - .051], [.158, .775, z]], .0065);
   }
 
   basin();
   toilet();
   let screenReflection;
   if (hasShowerEnclosure) {
+    cleaningSprayer();
     screenReflection = addShowerEnclosure(room, plan, finishes, { mesh, block, rounded, rod, floorDrain, handShower });
   } else {
     tubAndShower();
   }
   const lampX = width * .58, lampZ = length * .61, top = interiorCeilingHeight;
+  const ceilingShape = new THREE.Shape();
+  ceilingShape.moveTo(inset, 0).lineTo(width, 0).lineTo(width, length).lineTo(0, length)
+    .lineTo(0, wetDepth).lineTo(inset, wetDepth).closePath();
+  const ceiling = mesh(new THREE.ShapeGeometry(ceilingShape).rotateX(Math.PI / 2), finishes.ceilingPanel);
+  ceiling.position.y = top - .002;
+  ceilingFittings.add(ceiling);
   ceilingFittings.add(rounded([lampX - .063, lampZ - .517, lampX + .063, lampZ + .517], top - .013, top - .002, .004, satin));
   ceilingFittings.add(rounded([lampX - .056, lampZ - .507, lampX + .056, lampZ + .507], top - .015, top - .012, .001, diffuser));
   ceilingFittings.add(linearLight(0xfff8ee, 4.3, 1.014, .112, lampX, top - .016, lampZ, 0));

@@ -1,0 +1,278 @@
+import * as THREE from 'three';
+import { cushion, deskTop, duvet, furnitureParts, loft, mediaTop, piping, turnedProfile } from './furnitureGeometry.js';
+import { chair } from './chairModels.js';
+import { lamp } from './lampModels.js';
+import { makeFurnitureMaterials } from './furnitureMaterials.js';
+import { furnishingColor, productOf, products } from './productCatalog.js';
+
+function shade(color, value) {
+  return new THREE.Color(color).multiplyScalar(value).getHex();
+}
+
+function upholsteredPad(part, fabric, thread, x, y, z, w, h, d, { pitch = 0, yaw = 0, pillow = false } = {}) {
+  part.put(fabric, cushion(w, h, d, pillow), x, y, z, pitch, yaw);
+  const edge = pillow ? 1 : .984;
+  const offset = pillow ? 0 : h * .36;
+  const radius = Math.min(w, d) * (pillow ? .16 : .105);
+  part.put(thread, piping(w * edge, d * edge, radius, pillow ? .0022 : .0028),
+    x + offset * Math.sin(pitch) * Math.sin(yaw), y + offset * Math.cos(pitch),
+    z + offset * Math.sin(pitch) * Math.cos(yaw), pitch, yaw);
+}
+
+function sofa(part, { w, d, h, color, model, get }) {
+  const fabric = get(color, 'fabric'), seam = get(shade(color, .80), 'fabric');
+  const frame = get(shade(color, .87), 'fabric'), foot = get('#39352f', 'rubber');
+  const arm = model === 'kivik' ? .245 : w * .09;
+  const span = w - 2 * arm;
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) part.box(foot, side * (w / 2 - .13), .033, end * (d / 2 - .105), .075, .066, .067);
+    const x = side * (w - arm) / 2;
+    part.put(fabric, loft([[.046, arm * .96, d - .015], [.065, arm, d], [.50, arm, d],
+      [.533, arm * .985, d - .006], [.545, arm * .88, d - .028]], .028), x, 0, 0);
+    part.put(seam, piping(arm * .985, d - .006, .028, .002), x, .533, 0);
+    part.put(seam, piping(arm - .047, .451, .025, .0017), x, .291, d / 2, Math.PI / 2);
+  }
+  part.box(frame, 0, .174, .005, span + .025, .242, d - .016, .018);
+  part.box(frame, 0, .411, -d / 2 + .072, span + .04, .67, .144, .036);
+  const count = model === 'kivik' ? 2 : 3;
+  const seatWidth = span / count - .009;
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * span / count;
+    upholsteredPad(part, fabric, seam, x, .365, .061, seatWidth, .173, d * .855);
+    upholsteredPad(part, fabric, seam, x, h - .223, -d * .293, seatWidth + .006, .18, .462,
+      { pitch: Math.PI / 2 - .20 });
+  }
+}
+
+function bed(part, { w, d, h, color, model, get }) {
+  const frame = get(color, model === 'malm' ? 'paint' : 'wood');
+  const linen = get('#f6f0e5', 'fabric'), edge = get('#d6cfc1', 'fabric');
+  const sage = get('#98aa9b', 'fabric'), reverse = get('#c3cec0', 'fabric');
+  const head = .068, foot = .055;
+  part.box(frame, 0, h / 2, (head - d) / 2, w, h, head, .003);
+  part.box(frame, 0, .19, (d - foot) / 2, w, .38, foot, .003);
+  for (const side of [-1, 1]) {
+    part.box(frame, side * (w / 2 - .024), .281, (head - foot) / 2, .048, .198, d - head - foot);
+  }
+  part.box(get('#796b59'), 0, .267, 0, w - .085, .04, d - head - foot);
+  const mw = w - .134, md = d - head - foot;
+  part.box(linen, 0, .409, .007, mw, .248, md, .045);
+  for (const y of [.323, .51]) part.put(edge, piping(mw - .006, md - .006, .048, .0028), 0, y, .007);
+  for (const side of [-1, 1]) {
+    upholsteredPad(part, linen, edge, side * mw * .247, .608, -d * .362 + side * .009,
+      mw * .458, .172, .412, { pillow: true, yaw: side * .044 });
+  }
+  const headZ = -d * .22, footZ = .007 + md / 2;
+  part.put(sage, duvet(mw, headZ, footZ, .566, .17, 1), 0, 0, 0);
+  part.put(reverse, duvet(mw, headZ, footZ, .566, 0, .17), 0, 0, 0);
+}
+
+function table(part, { w, h, d, color, model, get }) {
+  if (model === 'gladom') {
+    const steel = get(color, 'satin');
+    part.put(steel, turnedProfile([[0, .495], [.213, .495], [.222, .499], [.225, .507], [.225, h - .002],
+      [.223, h], [.221, h - .002], [.221, .509], [.217, .503], [.212, .501], [0, .501]]), 0, 0, 0);
+    for (const dir of [-1, 1]) {
+      const r = .148;
+      part.leg(steel, [-r, .009, -dir * r], [r, .009, dir * r], .007, .007);
+      for (const side of [-1, 1]) {
+        part.leg(steel, [side * r, .006, side * dir * r], [side * r, .497, side * dir * r], .007, .007);
+      }
+    }
+    return;
+  }
+  if (model === 'lack') {
+    const paint = get(color);
+    const top = .05, leg = .052;
+    part.box(paint, 0, h - top / 2, 0, w, top, d);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      part.box(paint, side * (w / 2 - leg / 2 - .005), (h - top) / 2, end * (d / 2 - leg / 2 - .005),
+        leg, h - top, leg);
+    }
+    part.box(get(shade(color, .92)), 0, h * .425, 0, w - .069, .018, d - .069);
+    return;
+  }
+  const top = get(shade(color, 1.15), 'wood'), underside = get(shade(color, .92), 'wood');
+  part.put(top, loft([[h - .031, w - .029, d - .029], [h - .012, w - .002, d - .002],
+    [h - .003, w, d], [h, w - .004, d - .004]], .043), 0, 0, 0);
+  for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    const x = side * (w / 2 - .105), z = end * (d / 2 - .084);
+    part.box(underside, x, h - .038, z, .111, .033, .091, .012);
+    part.leg(top, [x + side * .059, .002, z + end * .043], [x, h - .026, z], .0175, .032);
+  }
+}
+
+function desk(part, { w, d, h, color, model, get }) {
+  const paint = get(color, model === 'micke' ? 'paint' : 'wood');
+  const interior = get(shade(color, .72)), frame = get(model === 'micke' ? '#e3e4de' : '#58574e', 'satin');
+  const top = .027, front = d / 2, pedestal = w * .295, left = -w / 2;
+  if (model !== 'micke') {
+    part.box(paint, 0, h - top / 2, 0, w, top, d, .008);
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      part.box(frame, side * (w / 2 - .052), (h - top) / 2, end * (front - .052), .036, h - top, .036);
+    }
+    part.box(interior, w * .24, h - .09, 0, w * .32, .135, d * .83);
+    part.box(paint, w * .24, h - .096, d * .424, w * .314, .101, .017);
+    return;
+  }
+  const holeX = w * .116, holeZ = -d * .35;
+  part.put(paint, deskTop(w, top, d, holeX, holeZ, .032), 0, h - top / 2, 0);
+  part.put(frame, new THREE.TorusGeometry(.0318, .0015, 6, 32), holeX, h - .001, holeZ, Math.PI / 2);
+  // 배선 트레이와 수납장 반대쪽의 사각 강철 프레임.
+  part.box(interior, 0, h - .112, -d * .35, w - .039, .016, d * .285);
+  part.box(paint, 0, h - .087, -d / 2 + .012, w - .039, .123, .018);
+  const steelWidth = .026, legX = w / 2 - steelWidth / 2 - .001;
+  for (const z of [-1, 1]) part.box(frame, legX, (h - top) / 2, z * (front - .015), steelWidth, h - top, .026);
+  part.box(frame, legX, .013, 0, steelWidth, .026, d - .005);
+  for (const x of [left + .009, left + pedestal - .009]) {
+    part.box(paint, x, (h - top) / 2, 0, .018, h - top, d - .004);
+  }
+  const cabinetX = left + pedestal / 2, drawerX = left + (w + pedestal) / 2 - .011;
+  part.box(interior, cabinetX, (h - top) / 2, front - .044, pedestal - .036, h - top, .019);
+  part.box(paint, cabinetX, .026, 0, pedestal - .034, .052, d - .043);
+  part.box(paint, cabinetX, .332, front - .010, pedestal - .041, .548, .019);
+  part.box(paint, cabinetX, h - .076, front - .010, pedestal - .041, .089, .019);
+  const drawerWidth = w - pedestal - .04, drawerDepth = d * .65;
+  const drawerZ = front - .022 - drawerDepth / 2, drawerBottom = h - .14;
+  part.box(interior, drawerX, drawerBottom + .006, drawerZ, drawerWidth, .012, drawerDepth);
+  for (const side of [-1, 1]) {
+    part.box(interior, drawerX + side * (drawerWidth - .014) / 2, drawerBottom + .049, drawerZ, .014, .098, drawerDepth);
+  }
+  part.box(interior, drawerX, drawerBottom + .049, drawerZ - drawerDepth / 2 + .007, drawerWidth - .028, .098, .014);
+  part.box(paint, drawerX, h - .088, front - .010, w - pedestal - .035, .103, .019);
+}
+
+function pull(part, material, x, y, z, length) {
+  for (const s of [-1, 1]) part.box(material, x, y + s * (length / 2 - .013), z + .008, .013, .018, .024);
+  part.box(material, x, y, z + .025, .018, length, .014, .004);
+}
+
+function closet(part, { w, h, d, color, model, get }) {
+  const paint = get(color), recessed = get(shade(color, .92));
+  const count = model === 'brimnes' ? 3 : 2, mirror = get('#e5ebea', 'mirror');
+  const handle = get(model === 'brimnes' ? '#c9c9bb' : '#756c5c', 'satin');
+  const front = d / 2 - .035, bodyDepth = d - .057, rail = .043;
+  const top = .025, kick = .065, doorHeight = h - top - kick - .012;
+  const cy = kick + .006 + doorHeight / 2, step = (w - .035) / count;
+  part.box(get(shade(color, .75)), 0, kick / 2, -.017, w - .043, kick, bodyDepth - .045);
+  part.box(recessed, 0, (h - top + kick) / 2, -d / 2 + bodyDepth / 2, w - .006, h - top - kick, bodyDepth);
+  part.box(paint, 0, h - top / 2, -.014, w, top, d - .028);
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * step, dw = step - .004;
+    const panel = model === 'brimnes' && i === 1 ? mirror : recessed;
+    part.box(panel, x, cy, front - .014, dw, doorHeight, .022);
+    for (const side of [-1, 1]) {
+      part.box(paint, x + side * (dw - rail) / 2, cy, front - .006, rail, doorHeight, .016);
+      part.box(paint, x, cy + side * (doorHeight - rail) / 2, front - .006, dw - 2 * rail, rail, .016);
+    }
+    pull(part, handle, x + (i === 0 ? 1 : -1) * (dw / 2 - rail * .61), cy, front, .173);
+  }
+}
+
+function consoleUnit(part, { w, d, h, color, model, get }) {
+  const paint = get(color), inside = get(shade(color, .87)), feet = get('#797568', 'rubber');
+  const t = .021, base = .013, back = -d / 2 + .014;
+  for (const x of [-w / 2 + .043, 0, w / 2 - .043]) for (const z of [-d / 2 + .044, d / 2 - .044]) {
+    part.box(feet, x, base / 2, z, .033, base, .032);
+  }
+  if (model === 'besta') part.put(paint, mediaTop(w, t, d), 0, h - t / 2, 0);
+  else part.box(paint, 0, h - t / 2, 0, w, t, d);
+  part.box(paint, 0, base + t / 2, 0, w, t, d);
+  const count = model === 'besta' ? 3 : 2;
+  const cy = (h + base) / 2, opening = h - base - 2 * t, bay = (w - t) / count;
+  for (let i = 0; i <= count; i++) part.box(paint, (i - count / 2) * bay, cy, 0, t, opening, d);
+  const bore = new THREE.CircleGeometry(.0023, 8), pin = get('#939085');
+  for (let i = 0; i < count; i++) {
+    const x = (i - (count - 1) / 2) * bay;
+    if (model !== 'besta') {
+      part.box(paint, x, cy, d / 2 - .012, bay - t - .004, opening - .005, .021);
+      part.box(feet, x, h - .051, d / 2, .092, .009, .008);
+      part.box(inside, x, cy, back, bay - t, opening, .009);
+      continue;
+    }
+    // 뒤판 아래쪽에 케이블이 지나갈 공간을 남긴다.
+    const slot = .09, slotHeight = .035, sidePanel = (bay - t - slot) / 2;
+    part.box(inside, x, cy + slotHeight / 2, back, bay - t, opening - slotHeight, .009);
+    for (const side of [-1, 1]) {
+      part.box(inside, x + side * (sidePanel + slot) / 2, base + t + slotHeight / 2, back, sidePanel, slotHeight, .009);
+      const faceX = x + side * ((bay - t) / 2 - .0004);
+      for (const z of [-d * .34, d * .34]) for (let row = 0; row < 7; row++) {
+        part.put(pin, bore, faceX, base + t + .068 + row * .032, z, 0, -side * Math.PI / 2);
+      }
+    }
+  }
+}
+
+function shelf(part, { w, d, h, color, model, get }) {
+  const paint = get(color), inside = get(shade(color, .86));
+  const open = model !== 'billy', t = open ? .037 : .018, kick = open ? 0 : .075;
+  for (const x of [-1, 1]) part.box(paint, x * (w - t) / 2, h / 2, 0, t, h, d);
+  for (const y of [kick + t / 2, h - t / 2]) part.box(paint, 0, y, 0, w - 2 * t, t, d);
+  if (open) {
+    part.box(paint, 0, h / 2, 0, .016, h - 2 * t, d);
+    for (const x of [-1, 1]) part.box(paint, x * (w - 2 * t + .016) / 4, h / 2, 0, (w - 2 * t - .016) / 2, .016, d);
+    return;
+  }
+  part.box(inside, 0, h / 2, -d / 2 + .004, w - 2 * t, h - 2 * t, .008);
+  part.box(paint, 0, kick / 2, d / 2 - .024, w - 2 * t, kick, .016);
+  for (let i = 1; i <= 5; i++) part.box(paint, 0, kick + t / 2 + (h - kick - t) * i / 6, .002, w - 2 * t - .002, t, d - .018);
+}
+
+function drawers(part, { w, d, h, color, get }) {
+  const paint = get(color), recess = get(shade(color, .55));
+  const t = .016, kick = .022, front = d / 2;
+  for (const side of [-1, 1]) part.box(paint, side * (w - t) / 2, h / 2, 0, t, h, d);
+  for (const y of [kick, h - t / 2]) part.box(paint, 0, y, 0, w - 2 * t, t, d);
+  part.box(recess, 0, h / 2, -.009, w - 2 * t, h - 2 * t, d - .043);
+  let bottom = kick + t / 2;
+  for (const fraction of [.23, .23, .23, .155, .155]) {
+    const height = (h - t - kick - t / 2) * fraction, half = (w - 2 * t - .005) / 2;
+    const face = new THREE.Shape();
+    face.moveTo(-half, 0); face.lineTo(half, 0); face.lineTo(half, height - .004);
+    face.lineTo(half * .52, height - .004);
+    face.bezierCurveTo(half * .32, height - .004, half * .34, height - .03, half * .16, height - .03);
+    face.lineTo(-half * .16, height - .03);
+    face.bezierCurveTo(-half * .34, height - .03, -half * .32, height - .004, -half * .52, height - .004);
+    face.lineTo(-half, height - .004); face.closePath();
+    part.put(paint, new THREE.ExtrudeGeometry(face, { depth: t, bevelEnabled: false, curveSegments: 12 }), 0, bottom, front - t - .001);
+    bottom += height;
+  }
+}
+
+const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp };
+const referenceSizes = new Map();
+for (const product of Object.values(products)) {
+  if (!referenceSizes.has(product.type)) referenceSizes.set(product.type, product.size);
+}
+
+export function makeFurnitureModels() {
+  let materials;
+  const templates = new Map();
+  return {
+    create(item) {
+      const build = builders[item.type];
+      if (!build) return undefined;
+      const product = productOf(item), key = product ? item.productId : item.type;
+      if (!templates.has(key)) {
+        materials ??= makeFurnitureMaterials();
+        const [w, d, h] = (product?.size ?? referenceSizes.get(item.type)).map(value => value / 1000);
+        const part = furnitureParts();
+        build(part, { w, d, h, color: furnishingColor(item), model: product?.model, get: materials.get });
+        templates.set(key, part.finish());
+      }
+      return templates.get(key).clone();
+    },
+    setLightOn(root, on) {
+      for (const mesh of root.children) {
+        if (mesh.isMesh) mesh.material = materials.powered(mesh.material, on);
+      }
+    },
+    dispose() {
+      for (const template of templates.values()) {
+        for (const mesh of template.children) mesh.geometry.dispose();
+      }
+      templates.clear();
+      materials?.dispose();
+    },
+  };
+}

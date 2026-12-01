@@ -56,12 +56,12 @@ function drainCoverGeometry() {
   return new THREE.ShapeGeometry(face, 4).rotateX(-Math.PI / 2);
 }
 
-export function makeBathroomFixtures(boxGeometry) {
+export function makeBathroomFixtures(boxGeometry, surfaces) {
   const group = new THREE.Group();
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 24);
   const drainCover = drainCoverGeometry();
   const geometries = new Set([cylinder, drainCover]);
-  const finishes = makeBathroomFinishes();
+  const finishes = { ...makeBathroomFinishes(), wall: surfaces.sharedBath, primaryWall: surfaces.primaryBath };
   const interiors = new Map();
 
   for (const [id, plan] of Object.entries(bathrooms)) {
@@ -74,6 +74,8 @@ export function makeBathroomFixtures(boxGeometry) {
     function mesh(geometry, material) {
       if (geometry !== boxGeometry) geometries.add(geometry);
       const part = new THREE.Mesh(geometry, material);
+      part.receiveShadow = !material.transparent;
+      part.castShadow = material === finishes.glaze || material === finishes.stone;
       room.add(part);
       return part;
     }
@@ -109,7 +111,7 @@ export function makeBathroomFixtures(boxGeometry) {
   }
 
   return {
-    group, floor: finishes.floor,
+    group,
     setView(full, indoors, focusId) {
       for (const [id, interior] of interiors) interior.setView(full, indoors, id === focusId);
     },

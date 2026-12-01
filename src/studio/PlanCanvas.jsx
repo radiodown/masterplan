@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { balconyDoor, bathServiceBoundary, bathrooms, doorLeaf, doors, facadeOpenings, interiorWalls, outline, perimeterWalls, rooms, showerScreenLayout } from '../floorPlan84b.js';
-import { fixedFixtures, fridgeBayRect, itemContains, limits, placementWarnings, pointInBoundary } from './layout.js';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { finishes84b, finishSampleUrl, roomFinishes } from '../finishSchedule84b.js';
+import { balconyDoor, bathServiceBoundary, bathrooms, doorLeaf, doors, facadeOpenings, interiorWalls, kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline, outline, perimeterWalls, rooms, showerScreenLayout } from '../floorPlan84b.js';
+import { fixedFixtures, fridgeBayRect, itemContains, limits, patchFurniture, placementWarnings, planOrder, pointInBoundary } from './layout.js';
 import { furnishingColor, productOf } from './productCatalog.js';
 
 const CENTER = [5.2, 7.69];
@@ -21,6 +22,40 @@ function polygon(context, points, fill, stroke) {
 function rectangle(context, [x1, z1, x2, z2], fill) {
   context.fillStyle = fill;
   context.fillRect(x1, z1, x2 - x1, z2 - z1);
+}
+
+function drawKitchen(context) {
+  context.save();
+  context.lineWidth = .018;
+  const counter = new URLSearchParams(location.search).get('finish') === 'basic' ? finishes84b.basicWorktop : finishes84b.worktop;
+  polygon(context, kitchenWorktopOutline, counter.color, '#ada496');
+  const [sx, sz, ex, ez] = kitchenWorktop.sink;
+  context.beginPath();
+  context.roundRect(sx, sz, ex - sx, ez - sz, .040);
+  context.fillStyle = '#ced0cb';
+  context.fill();
+  context.strokeStyle = '#808882';
+  context.stroke();
+  context.beginPath();
+  context.arc((sx + ex) / 2, ez - .21, .048, 0, Math.PI * 2);
+  context.stroke();
+  const [x1, z1, x2, z2] = kitchenWorktop.cooktop;
+  rectangle(context, kitchenWorktop.cooktop, '#484846');
+  context.strokeStyle = '#c5c5bb';
+  for (const [u, v, r] of kitchenWorktop.burners) {
+    context.beginPath();
+    context.arc(x1 + u * (x2 - x1), z1 + v * (z2 - z1), r, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.strokeStyle = '#897669';
+  context.setLineDash([.068, .044]);
+  for (const { face, rect: [left, back, right, front] } of kitchenWallCabinets.runs) {
+    context.beginPath();
+    context.moveTo(left, back);
+    context.lineTo(face === 'west' ? left : right, face === 'west' ? front : back);
+    context.stroke();
+  }
+  context.restore();
 }
 
 function drawDoor(context, door) {
@@ -65,7 +100,6 @@ function drawBath(context, bath) {
     fixture(.105, 1.825, .635, .40, .15, '#fffaf2');
     fixture(.110, 1.85, .196, .35, .037, '#f5efe5');
     const { start, end, hinge, z, tipX, tipZ } = showerScreenLayout(bath);
-    rectangle(context, [inset, 0, width, wetDepth], '#c9bdad');
     rectangle(context, [inset + .16, .58, inset + .30, .72], '#928b82');
     context.lineWidth = .025;
     context.strokeStyle = '#77918d';
@@ -82,29 +116,107 @@ function drawBath(context, bath) {
 function drawFurniture(context, item, active, warning, scale) {
   const w = item.width / 1000, d = item.depth / 1000;
   const x = -w / 2, z = -d / 2;
+  const product = productOf(item), model = product?.model;
   const accent = warning ? '#a6402d' : active ? '#2d604f' : '#414d43';
   context.save();
   context.translate(item.x / 1000, item.z / 1000);
   context.rotate(item.rotation * Math.PI / 180);
   context.beginPath();
-  context.roundRect(x, z, w, d, Math.min(.07, w / 4, d / 4));
+  if (['nessino', 'gladom', 'castore'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
+  else if (model === 'tolomeo-micro') context.ellipse(-w * .311, 0, w * .189, d / 2, 0, 0, Math.PI * 2);
+  else context.roundRect(x, z, w, d, Math.min(.07, w / 4, d / 4));
   context.fillStyle = furnishingColor(item);
   context.fill();
   context.strokeStyle = accent;
   context.lineWidth = (active ? 2 : 1) / scale;
   context.stroke();
   const detail = '#fff7e88c';
+  function panel(cx, cz, width, depth, radius, fill, stroke = '#434a404a') {
+    context.beginPath();
+    context.roundRect((cx - width / 2) * w, (cz - depth / 2) * d, width * w, depth * d, radius * Math.min(w, d));
+    context.fillStyle = fill;
+    context.fill();
+    context.strokeStyle = stroke;
+    context.lineWidth = .85 / scale;
+    context.stroke();
+  }
   if (item.type === 'sofa') {
-    rectangle(context, [x + .08 * w, z + .12 * d, -x - .08 * w, z + .30 * d], detail);
-    const seats = productOf(item) ? 2 : 3;
+    const arm = model === 'kivik' ? 245 / product.size[0] : .09;
+    const seats = model === 'kivik' ? 2 : 3;
+    const span = 1 - 2 * arm;
+    for (const side of [-1, 1]) panel(side * (.5 - arm / 2), 0, arm - .008, .98, .035, '#ffffff16');
     for (let seat = 0; seat < seats; seat++) {
-      const left = x + (.11 + .79 * seat / seats) * w;
-      rectangle(context, [left, z + .36 * d, left + (.79 / seats - .016) * w, -z - .09 * d], detail);
+      const cx = ((seat + .5) / seats - .5) * span, width = span / seats - .008;
+      panel(cx, .125, width, .72, .07, '#ffffff26');
+      panel(cx, -.325, width, .244, .056, '#ffffff37');
     }
   } else if (item.type === 'bed') {
-    rectangle(context, [x + .09 * w, z + .09 * d, x + .47 * w, z + .28 * d], '#fff8e9');
-    rectangle(context, [x + .53 * w, z + .09 * d, x + .91 * w, z + .28 * d], '#fff8e9');
-    rectangle(context, [x + .06 * w, z + .33 * d, -x - .06 * w, -z - .06 * d], detail);
+    panel(0, .008, .926, .924, .036, '#eee8da');
+    for (const side of [-1, 1]) panel(side * .227, -.355 + side * .005, .418, .17, .049, '#faf5e9');
+    panel(0, .125, .958, .704, .043, '#9eafa0');
+    panel(0, -.165, .957, .123, .029, '#c3cec0');
+  } else if (item.type === 'table') {
+    if (model === 'gladom') {
+      context.beginPath();
+      context.ellipse(0, 0, w * .45, d * .45, 0, 0, Math.PI * 2);
+      context.strokeStyle = '#ffffff80';
+      context.lineWidth = .85 / scale;
+      context.stroke();
+    } else if (model === 'lack') {
+      panel(0, 0, .981, .971, .008, '#ffffff24');
+    } else {
+      context.save();
+      context.beginPath();
+      context.roundRect(-w * .486, -d * .474, w * .972, d * .948, .04 * Math.min(w, d));
+      context.clip();
+      context.strokeStyle = '#775c3d48';
+      context.lineWidth = .65 / scale;
+      for (let i = 0; i < 6; i++) {
+        const at = (i / 6 - .41) * d;
+        context.beginPath();
+        context.moveTo(x, at);
+        context.bezierCurveTo(-w * .17, at - .09 * d, .14 * w, at + .075 * d, -x, at - .012 * d);
+        context.stroke();
+      }
+      context.restore();
+    }
+  } else if (item.type === 'desk') {
+    rectangle(context, [x, .442 * d, -x, .465 * d], '#777a6959');
+    if (model === 'micke') {
+      rectangle(context, [-.208 * w, .442 * d, -.198 * w, -z], '#737768');
+      context.beginPath();
+      context.arc(.116 * w, -.35 * d, .049 * Math.min(w, d), 0, Math.PI * 2);
+      context.fillStyle = '#676b60';
+      context.fill();
+    }
+  } else if (item.type === 'closet' || item.type === 'console') {
+    const bays = model === 'brimnes' || model === 'besta' ? 3 : 2;
+    for (let i = 0; i < bays; i++) {
+      const cx = (i + .5) / bays - .5;
+      const finish = model === 'brimnes' && i === 1 ? '#b6c8c4' : '#e2dfcd';
+      panel(cx, .427, .98 / bays, .112, .004, finish);
+    }
+  } else if (item.type === 'chair') {
+    panel(0, .09, model === 'poang' ? .79 : .93, .71, .09, '#ffffff35');
+    panel(0, -.331, .84, model === 'poang' ? .23 : .105, .055, '#e4d4b6');
+    if (model === 'poang') for (const side of [-1, 1]) panel(side * .45, -.01, .073, .74, .035, '#c5a47b');
+  } else if (item.type === 'shelf' || item.type === 'drawers') {
+    panel(0, .41, .96, .12, .006, '#d9d6c9');
+    if (model === 'kallax') rectangle(context, [-.014 * w, .35 * d, .014 * w, .48 * d], '#85887b');
+    if (model === 'alex') panel(0, .40, .35, .055, .015, '#818276');
+  } else if (item.type === 'lamp') {
+    const lit = item.lightOn !== false;
+    if (model === 'tolomeo-micro') {
+      context.beginPath();
+      context.moveTo(-w * .31, 0); context.lineTo(-w * .44, 0); context.lineTo(w * .36, .035 * d);
+      context.strokeStyle = accent; context.lineWidth = Math.max(w * .027, 1.4 / scale); context.stroke();
+    }
+    context.beginPath();
+    const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : .31;
+    context.ellipse(model === 'tolomeo-micro' ? .37 * w : 0, 0, w * radius, d * (model === 'tolomeo-micro' ? .34 : radius), 0, 0, Math.PI * 2);
+    context.fillStyle = lit ? '#ffdb9c' : '#999a8d';
+    context.fill();
+    context.strokeStyle = accent; context.lineWidth = .85 / scale; context.stroke();
   } else if (item.type === 'robot') {
     rectangle(context, [x + .05 * w, z + .07 * d, -x - .05 * w, z + .48 * d], detail);
     context.beginPath();
@@ -137,7 +249,7 @@ const roomLabelPositions = {
   utility: [9.45, 6.7], 'outdoor-unit': [.75, 14.7], balcony: [2.73, 14.62],
 };
 
-function draw(canvas, { width, height, scale, left, top }, items, selectedId, roomId) {
+function draw(canvas, { width, height, scale, left, top }, items, selectedId, roomId, floorSamples) {
   const ratio = Math.min(window.devicePixelRatio, 2);
   const size = [Math.round(width * ratio), Math.round(height * ratio)];
   if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
@@ -154,8 +266,18 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
   context.restore();
   context.lineWidth = 1 / scale;
   for (const room of rooms) {
-    const fill = room.id === roomId ? '#ebecdc' : room.surface === 'bath' ? '#cfbeab' : room.surface ? '#e2e8e0' : '#f5e9d7';
-    polygon(context, room.boundary, fill, '#b8b8a0');
+    const { floor } = roomFinishes(room);
+    const { span, color } = finishes84b[floor];
+    const image = floorSamples[floor];
+    const pattern = image && context.createPattern(image, 'repeat');
+    if (pattern) {
+      const sx = span[0] / image.width, sy = span[1] / image.height;
+      const bath = bathrooms[room.id];
+      const [x, z] = bath ? [bath.oppositeX, bath.backZ] : room.boundary[0];
+      pattern.setTransform(new DOMMatrix(floor === 'plank' ? [0, sx, sy, 0, 0, 0] : [sx, 0, 0, sy, x, z]));
+    }
+    polygon(context, room.boundary, pattern || color, '#b8b8a0');
+    if (room.id === roomId) polygon(context, room.boundary, '#6caa8230', '#638a70');
   }
   polygon(context, bathServiceBoundary, '#7f8d88');
   for (const rect of [...interiorWalls, ...perimeterWalls]) rectangle(context, rect, '#516156');
@@ -165,7 +287,8 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
     rectangle(context, x2 - x1 > z2 - z1 ? [x1, (z1 + z2) / 2 - .027, x2, (z1 + z2) / 2 + .027]
       : [(x1 + x2) / 2 - .027, z1, (x1 + x2) / 2 + .027, z2], '#edf5ef');
   }
-  for (const rect of fixedFixtures) rectangle(context, rect, '#a8b5a2');
+  for (const rect of fixedFixtures) rectangle(context, rect, '#e2dbd2');
+  drawKitchen(context);
   const [bayLeft, bayBack, bayRight, bayFront] = fridgeBayRect;
   rectangle(context, fridgeBayRect, '#dce0ce');
   context.save();
@@ -177,7 +300,7 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
   for (const bath of Object.values(bathrooms)) drawBath(context, bath);
   for (const door of doors) drawDoor(context, door);
 
-  for (const item of items) drawFurniture(context, item, item.id === selectedId, placementWarnings(item, items).length > 0, scale);
+  for (const item of planOrder(items)) drawFurniture(context, item, item.id === selectedId, placementWarnings(item, items).length > 0, scale);
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   for (const room of rooms) {
@@ -199,8 +322,21 @@ export function PlanCanvas({ items, selectedId, roomId, zoom, pan, setPan, zoomP
   const gesture = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [preview, setPreview] = useState(null);
+  const [floorSamples, setFloorSamples] = useState({});
   const scale = Math.min((size.width - 30) / 11, (size.height - 52) / 15.65) * zoom;
   const frame = { ...size, scale, left: size.width / 2 - CENTER[0] * scale + pan.x, top: size.height / 2 - CENTER[1] * scale + pan.z };
+
+  useEffect(() => {
+    let active = true;
+    const keys = [...new Set(rooms.map(room => roomFinishes(room).floor))];
+    Promise.all(keys.map(async key => {
+      const image = new Image();
+      image.src = finishSampleUrl(finishes84b[key].sample);
+      try { await image.decode(); return [key, image]; }
+      catch { return [key, null]; }
+    })).then(entries => { if (active) setFloorSamples(Object.fromEntries(entries)); });
+    return () => { active = false; };
+  }, []);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -222,7 +358,7 @@ export function PlanCanvas({ items, selectedId, roomId, zoom, pan, setPan, zoomP
 
   useLayoutEffect(() => {
     if (scale <= 0) return;
-    draw(canvas.current, frame, preview ? items.map((item) => item.id === preview.id ? { ...item, ...preview } : item) : items, selectedId, roomId);
+    draw(canvas.current, frame, preview ? patchFurniture(items, preview.id, preview) : items, selectedId, roomId, floorSamples);
   });
 
   function start(event) {
@@ -230,7 +366,7 @@ export function PlanCanvas({ items, selectedId, roomId, zoom, pan, setPan, zoomP
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - bounds.left - frame.left) / scale;
     const z = (event.clientY - bounds.top - frame.top) / scale;
-    const item = [...items].reverse().find((candidate) => itemContains(candidate, x, z));
+    const item = planOrder(items).reverse().find((candidate) => itemContains(candidate, x, z));
     gesture.current = { item, x, z, pan, left: event.clientX, top: event.clientY, moved: false };
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);

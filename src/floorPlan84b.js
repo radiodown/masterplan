@@ -13,6 +13,10 @@ export const architecturalDrawing = { building: '216동', floor: '지상 2층', 
 // 전달받은 실내 바닥 마감면부터 천장 마감면까지의 높이(미터).
 export const interiorCeilingHeight = 2.3;
 
+export function floorSurfaceHeight(room) {
+  return room?.surface ? .015 : .006;
+}
+
 export const publishedExclusiveArea = 84.8855;
 export const areaReviewDrawings = { basic: 'A1-1207', expanded: 'A1-1208' };
 
@@ -39,11 +43,12 @@ export const perimeterWalls = [
 
 // 외부 개구부는 단면 A(280+2200), B(1230+1250), C(1280+1200)를 따릅니다.
 // 마지막 두 값은 하단 높이와 개구부 상단 높이입니다.
+const kitchenWindow = [10.249, 8.35, 10.675, 9.55];
 export const facadeOpenings = [
   [[7.941, .83, 8.355, 2.43], 1.23, 2.48],
   [[7.941, 3.62, 8.355, 5.22], 1.23, 2.48],
   [[10.395, 6.045, 10.675, 7.245], 1.28, 2.48],
-  [[10.249, 8.35, 10.675, 9.55], 1.23, 2.48],
+  [kitchenWindow, 1.23, 2.48],
   [[8.344, 11.9, 8.76, 13.7], .28, 2.48],
   [[4.59, 15.084, 7.79, 15.5], .28, 2.48],
   [[1.81, 15.189, 3.51, 15.5], .28, 2.48],
@@ -145,7 +150,7 @@ export const balconyDoor = [1.835, 13.76, 3.705, 14.034];
 const cabinetLeft = 5.029, cabinetRight = 8.22, cabinetBack = 7.76, cabinetFront = 8.557;
 const recessLeft = 6.058, recessRight = 8.131, recessBack = 7.79;
 export const refrigeratorCabinet = {
-  height: 2.2,
+  height: interiorCeilingHeight,
   openingHeight: 1.95,
   endPanels: [[cabinetLeft, cabinetBack, 5.121, cabinetFront], [recessRight, cabinetBack, cabinetRight, cabinetFront]],
   storage: [5.121, cabinetBack, recessLeft, cabinetFront],
@@ -168,6 +173,25 @@ export const kitchenWorktop = {
   ],
   sink: [9.633, 8.487, 10.074, 9.427],
   cooktop: [8.557, 9.75, 9.144, 10.255],
+  // 중심은 쿡탑 폭·깊이에 대한 비율, 화구 반지름은 m입니다.
+  burners: [[.26, .59, .070], [.74, .35, .048], [.74, .76, .060]],
+};
+
+// 창 양옆과 쿡탑 뒤의 실벽에만 상부장을 붙입니다. 거실 쪽 돌출 상판 위는 열려 있습니다.
+const [sinkRun, hobRun, peninsula] = kitchenWorktop.sections;
+export const kitchenWorktopOutline = [
+  [sinkRun[0], sinkRun[1]], [sinkRun[2], sinkRun[1]], [hobRun[2], hobRun[3]],
+  [peninsula[2], hobRun[3]], [peninsula[2], peninsula[3]], [peninsula[0], peninsula[3]],
+  [peninsula[0], peninsula[1]], [sinkRun[0], hobRun[1]],
+];
+const upperDepth = .335;
+export const kitchenWallCabinets = {
+  bottom: 1.56, top: interiorCeilingHeight,
+  runs: [
+    { face: 'west', rect: [sinkRun[2] - upperDepth, sinkRun[1], sinkRun[2], kitchenWindow[1]] },
+    { face: 'west', rect: [sinkRun[2] - upperDepth, kitchenWindow[3], sinkRun[2], hobRun[3] - upperDepth] },
+    { face: 'north', rect: [hobRun[0], hobRun[3] - upperDepth, hobRun[2], hobRun[3]] },
+  ],
 };
 
 const rectangle = (left, top, right, bottom) => [[left, top], [right, top], [right, bottom], [left, bottom]];

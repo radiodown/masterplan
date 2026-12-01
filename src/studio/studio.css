@@ -47,7 +47,7 @@ svg { flex: none; }
 .studio-panel-heading { height: 53px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 0 16px; color: var(--green); }
 .studio-panel-heading h2, .studio-inventory h2 { color: var(--ink); font-size: .89rem; font-weight: 760; }
 .studio-catalog-filter { display: flex; gap: 3px; margin: 10px 10px 0; padding: 3px; border-radius: 8px; background: #edf0e8; }
-.studio-catalog-filter button { flex: 1; padding: 5px 3px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: .75rem; font-weight: 690; }
+.studio-catalog-filter button { flex: 1 1 auto; padding: 5px 3px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: .75rem; font-weight: 690; white-space: nowrap; }
 .studio-catalog-filter button[aria-pressed="true"] { border-color: #d5ddd0; background: #fffefa; color: var(--green); }
 .studio-catalog { display: grid; align-content: start; gap: 3px; padding: 7px 10px 4px; max-height: 330px; overflow: auto; scrollbar-width: thin; }
 .studio-preset { background: transparent; border: 1px solid transparent; border-radius: 8px; min-width: 0; min-height: 47px; display: grid; grid-template-columns: 33px minmax(0, 1fr) 14px; align-items: center; gap: 9px; padding: 4px 6px; text-align: left; }
@@ -123,6 +123,10 @@ svg { flex: none; }
 .studio-field-value { position: relative; }
 .studio-field :is(input, select) { width: 100%; min-width: 0; height: 32px; padding: 4px 6px; border: 1px solid #d8dfd2; border-radius: 6px; background: #fffefa; color: var(--ink); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .studio-field select { overflow: hidden; text-overflow: ellipsis; font-size: .75rem; }
+.studio-lamp-settings { display: grid; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.studio-lamp-settings > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: .77rem; }
+.studio-lamp-settings button { display: inline-flex; align-items: center; gap: 5px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); padding: 4px 8px; }
+.studio-lamp-settings button[aria-pressed="true"] { background: #fff1d3; color: #665024; border-color: #e0cfa8; }
 .studio-field input[type="number"] { appearance: textfield; padding-right: 22px; }
 .studio-field input::-webkit-inner-spin-button, .studio-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .studio-field-value > span { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: .62rem; }

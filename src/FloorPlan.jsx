@@ -2,12 +2,41 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Box, ChevronDown, Layers3, MapPin, Mouse, RotateCcw, Ruler, Scan, ZoomIn, ZoomOut } from 'lucide-react';
 import { architecturalDrawing, areaEstimate, areaReviewDrawings, bathrooms, interiorCeilingHeight, measureRoom, publishedExclusiveArea, roomName, rooms, structure } from './floorPlan84b.js';
 import { mountFloorPlan } from './floorPlanScene.js';
+import { finishes84b, finishSampleUrl, roomFinishes } from './finishSchedule84b.js';
 import './floorPlan.css';
 
 const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const millimeters = (meters) => (meters * 1000).toLocaleString('ko-KR', { maximumFractionDigits: 0 });
 const measurement = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const estimatedArea = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const finishListUrl = new URL('../materials_84B.pdf', import.meta.url).href + '#page=6';
+const renderViews = { living: 'living', kitchen: 'kitchen', 'primary-bath': 'bathroom', 'bedroom-1': 'bedroom' };
+
+function RoomFinishList({ room }) {
+  const { wall, floor, accent } = roomFinishes(room);
+  const still = renderViews[room.id];
+  const rows = [['바닥', floor], [room.id === 'kitchen' ? '식당 쪽 벽' : '벽', wall]];
+  if (accent) rows.push([accent === 'art' ? '아트월' : '조리대 벽', accent]);
+  return <section className="floor-finishes" aria-label="기본 마감">
+    <h3>{roomName(room)} 기본 마감</h3>
+    <ul>{rows.map(([part, key]) => {
+      const { label, color, sample } = finishes84b[key];
+      return <li key={part}>
+        <span className="finish-swatch" aria-hidden="true" style={{ backgroundColor: color,
+          backgroundImage: sample ? `url("${finishSampleUrl(sample)}")` : undefined }} />
+        <span><small>{part}</small>{label}</span>
+      </li>;
+    })}</ul>
+    {still && <a className="floor-render" href={`/renders/84B-${still}.png`} target="_blank" rel="noopener">
+      <img src={`/renders/84B-${still}-preview.webp`} alt="" width="480" height="300" loading="lazy" />
+      <span>{room.name} 렌더 원본 <ArrowUpRight size={14} aria-hidden="true" /></span>
+    </a>}
+    <div className="finish-links">
+      <a href={`/studio/?finish=basic&view=walk&room=${room.id}`} target="_blank" rel="noopener">기본형 1인칭 보기 <ArrowUpRight size={13} aria-hidden="true" /></a>
+      <a href={finishListUrl} target="_blank" rel="noopener">마감표 6–9쪽 <ArrowUpRight size={13} aria-hidden="true" /></a>
+    </div>
+  </section>;
+}
 
 export default function FloorPlan() {
   const viewport = useRef(null);
@@ -77,7 +106,7 @@ export default function FloorPlan() {
         <h1 id="floor-plan-title">84B 3D 평면</h1>
         <p>운정 아이파크 포레스트 <span aria-hidden="true">·</span> {architecturalDrawing.building} {architecturalDrawing.floor} 도면 기준</p>
       </div>
-      <a className="button primary studio-link" href="/studio/" target="_blank" rel="noopener">내 집 편집기 <ArrowUpRight size={16} aria-hidden="true" /><span className="studio-link-note">새 탭</span></a>
+      <a className="button primary studio-link" href={new URLSearchParams(location.search).get('finish') === 'basic' ? '/studio/?finish=basic' : '/studio/'} target="_blank" rel="noopener">내 집 편집기 <ArrowUpRight size={16} aria-hidden="true" /><span className="studio-link-note">새 탭</span></a>
     </header>
     <div className="floor-plan-layout">
       <section className="floor-viewer" aria-label="84B 평면 뷰어">
@@ -177,6 +206,7 @@ export default function FloorPlan() {
       <aside className="floor-sheet" aria-labelledby="floor-sheet-title">
         <h2 id="floor-sheet-title"><Layers3 size={17} aria-hidden="true" /> 도면 기준</h2>
         <p className="floor-sheet-reference">{architecturalDrawing.number} · {architecturalDrawing.building} 건축평면도</p>
+        <RoomFinishList room={selectedRoom ?? rooms.find(room => room.id === 'living')} />
         <dl>
           <div><dt>구조 그리드</dt><dd>{structure.grid.map(millimeters).join(' × ')} mm</dd></div>
           <div><dt>실내 천장고</dt><dd>{millimeters(interiorCeilingHeight)} mm</dd></div>
@@ -186,7 +216,8 @@ export default function FloorPlan() {
         </dl>
         <p className="floor-sheet-note">벽과 바닥은 건축평면도의 마감선에 맞췄습니다. 외곽 골조와 층고는 {structure.drawing} 구조도를 참고했습니다. 거실과 주방은 외벽이 꺾이는 선에서 나눴습니다.</p>
         <p className="floor-sheet-note">공용욕실(욕실 1) 주변의 PS·TPS/EPS 설비 공간은 욕실과 세대 면적 계산에서 제외했습니다.</p>
-        <p className="floor-sheet-note">욕실 기구와 출입문 배치는 {areaReviewDrawings.expanded} 확장형 평면도와 대조했습니다. 기구 설치 높이와 마감 색상은 추정값입니다.</p>
+        <p className="floor-sheet-note">욕실 기구와 출입문 배치는 {areaReviewDrawings.expanded} 확장형 평면도 기준입니다. 색상과 무늬는 마감표 견본을 따랐습니다. 마루는 95 × 800 mm 판으로 가정했고, 아트월은 예시 배치의 TV장 쪽 벽에 적용했습니다.</p>
+        <p className="floor-sheet-note">마감표에 별도 표기가 없는 현관·복도·식당 벽은 거실 벽지, 파우더룸 벽은 안방 벽지, 다용도실·실외기실은 발코니 마감을 준용했습니다.</p>
         <p className="floor-sheet-note">전용면적 검산에는 {areaReviewDrawings.basic} 기본형 실내 {measurement.format(areaEstimate.basicInterior)} ㎡에 발코니 일부 {measurement.format(areaEstimate.balconyArea)} ㎡를 더하고, 욕실 2 옆 설비 구획 {measurement.format(areaEstimate.serviceArea)} ㎡를 뺐습니다.</p>
       </aside>
     </div>

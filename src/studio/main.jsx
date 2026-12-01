@@ -2,20 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import {
   Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BedDouble, Bot, Box, Check, ChevronDown, CircleAlert, Copy,
-  DoorClosed, Expand, Eye, Grip, House, LampDesk, LocateFixed, Minus, Plus, Redo2, Refrigerator, RotateCcw,
+  Archive, DoorClosed, Expand, Eye, Grip, House, Lamp, LampDesk, Library, LocateFixed, Minus, Plus, Power, Redo2, Refrigerator, RotateCcw,
   RotateCw, Scan, Sofa, Table2, Trash2, TvMinimal, Undo2, WashingMachine,
 } from 'lucide-react';
 import { architecturalDrawing, interiorCeilingHeight, measureRoom, roomName, rooms } from '../floorPlan84b.js';
 import { PlanCanvas } from './PlanCanvas.jsx';
-import { addFurniture, exampleLayout, fridgeBayPose, fridgeBaySize, limits, loadLayout, placementWarnings, pointInBoundary, saveLayout } from './layout.js';
+import { addFurniture, exampleLayout, fridgeBayPose, fridgeBaySize, limits, loadLayout, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary, saveLayout } from './layout.js';
 import { furnishingColor, furnishingTypes, modelPatch, productDimensions, productOf, products } from './productCatalog.js';
 import './studio.css';
 
 const Preview = lazy(() => import('./Preview.jsx'));
 const icons = { sofa: Sofa, bed: BedDouble, table: Table2, desk: LampDesk, closet: DoorClosed, console: TvMinimal,
+  chair: Armchair, shelf: Library, drawers: Archive, lamp: Lamp,
   fridge: Refrigerator, laundry: WashingMachine, robot: Bot, custom: Box };
 const productEntries = Object.entries(products).filter(([, product]) => product.listed !== false);
-const brands = { IKEA: '가구', 삼성전자: '삼성 가전' };
+const brands = { IKEA: '가구', Artemide: '아르떼미데 조명', 삼성전자: '삼성 가전' };
 const views = { plan: ['평면', Scan], orbit: ['3D', Box], walk: ['1인칭', Eye] };
 const controls = {
   plan: '가구 드래그로 이동 · 빈 곳 드래그로 평면 이동 · 휠로 확대·축소',
@@ -58,6 +59,7 @@ function InspectorField({ label, value, onCommit, range, unit }) {
 function Inspector({ item, items, commit, duplicate, remove }) {
   const warnings = placementWarnings(item, items);
   const product = productOf(item);
+  const support = product?.mount === 'surface' ? mountingOf(item, items).support : undefined;
   const candidates = productEntries.filter(([, candidate]) => candidate.type === item.type);
   const currentIsListed = candidates.some(([id]) => id === item.productId);
   const customDimensions = product && ['width', 'depth', 'height'].some((key, index) => item[key] !== product.size[index]);
@@ -79,12 +81,24 @@ function Inspector({ item, items, commit, duplicate, remove }) {
     <div className="studio-properties">
       {candidates.length > (currentIsListed ? 1 : 0) && <label className="studio-field">
         <span>제품 바꾸기</span>
-        <select value={currentIsListed ? item.productId : ''} onChange={(event) => commit(modelPatch(event.target.value))}>
+        <select value={currentIsListed ? item.productId : ''} onChange={(event) => commit({
+          ...modelPatch(event.target.value), ...(item.type === 'lamp' && { drop: undefined }),
+        })}>
           {!currentIsListed && <option value="" disabled>제품 선택</option>}
           {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.name} · {id}</option>)}
         </select>
       </label>}
       <InspectorField label="이름" value={item.name} onCommit={(name) => commit({ name })} />
+      {product?.mount && <div className="studio-lamp-settings">
+        <div><span>{product.mount === 'ceiling' ? '천장' : support ? `${support.name} 상판` : '바닥'}</span>
+          <button type="button" aria-label="조명 전원" aria-pressed={item.lightOn !== false}
+            onClick={() => commit({ lightOn: item.lightOn === false })}>
+            <Power size={14} aria-hidden="true" />{item.lightOn !== false ? '켜짐' : '꺼짐'}
+          </button>
+        </div>
+        {product.mount === 'ceiling' && <InspectorField label="천장에서 조명 하단까지" unit="mm" value={pendantDrop(item)}
+          range={[item.height, Math.max(item.height, product.maxDrop)]} onCommit={drop => commit({ drop })} />}
+      </div>}
       <div className="studio-property-group"><div className="studio-property-title"><h3>크기</h3>
         {customDimensions && <button type="button" onClick={() => commit(productDimensions(product.size))}>공식 치수 적용</button>}
       </div><div className="studio-fields">
@@ -165,12 +179,14 @@ function initialHistory() {
 }
 
 function App() {
+  const params = new URLSearchParams(location.search);
+  const initialWalk = params.get('view') === 'walk';
   const [history, setHistory] = useState(initialHistory);
   const [saveError, setSaveError] = useState(history.error);
   const [selectedId, setSelectedId] = useState(() => history.items[0]?.id ?? '');
-  const [roomId, setRoomId] = useState('living');
-  const [mode, setMode] = useState('plan');
-  const [previewOpened, setPreviewOpened] = useState(false);
+  const [roomId, setRoomId] = useState(() => rooms.find(room => room.id === params.get('room'))?.id ?? 'living');
+  const [mode, setMode] = useState(initialWalk ? 'walk' : 'plan');
+  const [previewOpened, setPreviewOpened] = useState(initialWalk);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, z: 0 });
   const [height, setHeight] = useState(160);
@@ -216,16 +232,12 @@ function App() {
   }
 
   function update(id, patch) {
-    change((existing) => {
-      const item = existing.find((candidate) => candidate.id === id);
-      if (!item || Object.entries(patch).every(([key, value]) => item[key] === value)) return existing;
-      return existing.map((candidate) => candidate.id === id ? { ...candidate, ...patch } : candidate);
-    });
+    change(existing => patchFurniture(existing, id, patch));
   }
 
   function add(productId, copy) {
     const source = copy && rooms.find(({ boundary }) => pointInBoundary(copy.x / 1000, copy.z / 1000, boundary));
-    const item = addFurniture(productId, source?.id ?? roomId, items, copy);
+    const item = addFurniture(productId, source?.id ?? roomId, items, copy, selectedId);
     change((existing) => [...existing, item]);
     setSelectedId(item.id);
   }
@@ -269,7 +281,7 @@ function App() {
     <header className="studio-header">
       <div className="studio-header-inner">
         <span className="studio-brand"><span><House size={19} aria-hidden="true" /></span> 포레스트 플랜</span>
-        <a href="/#floorPlan"><ArrowLeft size={16} aria-hidden="true" /> 3D 평면으로</a>
+        <a href={params.get('finish') === 'basic' ? '/?finish=basic#floorPlan' : '/#floorPlan'}><ArrowLeft size={16} aria-hidden="true" /> 3D 평면으로</a>
         <span className={`studio-save ${saveError ? 'error' : ''}`} role="status">
           {saveError ? <><CircleAlert size={16} aria-hidden="true" /> 브라우저 저장을 확인해 주세요</> : <><Check size={16} aria-hidden="true" /> 이 브라우저에 자동 저장</>}
         </span>
@@ -282,7 +294,7 @@ function App() {
       </div>
       <div className="studio-workspace">
         <aside className="studio-library" aria-labelledby="library-title">
-          <div className="studio-panel-heading"><Armchair size={18} aria-hidden="true" /><h2 id="library-title">가구·가전 추가</h2></div>
+          <div className="studio-panel-heading"><Armchair size={18} aria-hidden="true" /><h2 id="library-title">가구·조명·가전 추가</h2></div>
           <ProductLibrary add={add} />
           <div className="studio-inventory">
             <div className="studio-inventory-title"><h2>배치 목록 <span>{items.length}</span></h2>
