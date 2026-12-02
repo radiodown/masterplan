@@ -1,15 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BedDouble, Bot, Box, Check, ChevronDown, CircleAlert, Copy,
-  Archive, DoorClosed, Expand, Eye, Grip, House, Lamp, LampDesk, Library, LocateFixed, Minus, Plus, Power, Redo2, Refrigerator, RotateCcw,
-  RotateCw, Scan, Sofa, Speaker, RectangleHorizontal, Layers, Pencil, Sprout, Image as ImageIcon, Table2, Trash2, TvMinimal, Undo2, Utensils, WashingMachine,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, Copy,
+  Expand, Eye, Grip, House, Layers, List, LocateFixed, Minus, Pencil, Plus, Power, Redo2, RotateCcw, RotateCw, Scan, Trash2, Undo2,
 } from 'lucide-react';
 import { architecturalDrawing, dishwasherBayPose, interiorCeilingHeight, measureRoom, roomName, rooms } from '../floorPlan84b.js';
 import { PlanCanvas } from './PlanCanvas.jsx';
+import { FurnitureAddPanel, FurnitureIcon, PlacedFurnitureList, WasherColorSelect } from './FurniturePanel.jsx';
 import { addFurniture, fridgeBayPose, fridgeBaySize, itemRange, limits, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary } from './layout.js';
 import { activeSpace, createSpace, editSpace, loadWorkspaces, nameLimit, redoSpace, removeSpace, renameSpace, saveWorkspaces, stepSpace, switchSpace, templates, undoSpace } from './workspaces.js';
-import { furnishingColor, furnishingTypes, modelPatch, productDimensions, productOf, products } from './productCatalog.js';
+import { furnishingColor, furnishingTypes, listedProductEntries, modelPatch, onebodyColorOptions, productDimensions, productOf, products } from './productCatalog.js';
 import { doorColor, fridgeColumns, fridgeSetId } from './bespokeColumns.js';
 import FridgePanels from './FridgePanels.jsx';
 import RoomPalette from './RoomPalette.jsx';
@@ -18,11 +18,6 @@ import './fridge.css';
 
 const Preview = lazy(() => import('./Preview.jsx'));
 const FridgeShowroom = lazy(() => import('./FridgeShowroom.jsx'));
-const icons = { sofa: Sofa, bed: BedDouble, table: Table2, desk: LampDesk, closet: DoorClosed, console: TvMinimal,
-  chair: Armchair, shelf: Library, drawers: Archive, lamp: Lamp,
-  fridge: Refrigerator, laundry: WashingMachine, robot: Bot, dishwasher: Utensils, speaker: Speaker, rug: RectangleHorizontal, art: ImageIcon, plant: Sprout, custom: Box };
-const productEntries = Object.entries(products).filter(([, product]) => product.listed !== false);
-const brands = { IKEA: '가구', Artemide: '아르떼미데 조명', 삼성전자: '삼성 가전', library: '서재형 거실' };
 const views = { plan: ['평면', Scan], orbit: ['3D', Box], walk: ['1인칭', Eye] };
 const controls = {
   plan: '바닥을 눌러 공간 선택 · 가구 드래그로 이동 · 빈 곳 드래그로 평면 이동 · 휠로 확대·축소',
@@ -64,21 +59,34 @@ function InspectorField({ label, value, onCommit, range, unit }) {
 
 function Inspector({ item, items, commit, duplicate, remove }) {
   const [showProduct, setShowProduct] = useState(false);
+  useEffect(() => {
+    function handleDeleteKey(event) {
+      if (event.key !== 'Backspace' && event.key !== 'Delete') return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.target.isContentEditable || event.target.closest?.('input, textarea, select, dialog, [role="menu"], .studio-add-panel')) return;
+      event.preventDefault();
+      remove();
+    }
+    window.addEventListener('keydown', handleDeleteKey);
+    return () => window.removeEventListener('keydown', handleDeleteKey);
+  }, [remove]);
+
   const warnings = placementWarnings(item, items);
   const product = productOf(item);
   const support = product?.mount === 'surface' ? mountingOf(item, items).support : undefined;
-  const candidates = productEntries.filter(([, candidate]) => candidate.type === item.type);
-  const currentIsListed = candidates.some(([id]) => id === item.productId);
+  const candidates = listedProductEntries.filter(([, candidate]) => candidate.type === item.type);
+  const isOnebody = product?.model === 'bespoke-onebody';
+  const catalogId = isOnebody ? onebodyColorOptions[0].id : item.productId;
+  const currentIsListed = candidates.some(([id]) => id === catalogId);
   const customDimensions = product && ['width', 'depth', 'height'].some((key, index) => item[key] !== product.size[index]);
   const bayExcess = item.type === 'fridge' && [item.width, item.depth, item.height].map((size, index) => Math.max(0, size - fridgeBaySize[index]));
   const fields = [
     ['가로', 'width', 'mm'], ['깊이', 'depth', 'mm'], ['높이', 'height', 'mm'],
     ['좌우 X', 'x', 'mm'], ['상하 Z', 'z', 'mm'], ['회전', 'rotation', '°'],
   ];
-  const Icon = icons[item.type];
   return <>
     <div className="studio-selected">
-      <span className="studio-object-icon" style={{ '--object-color': furnishingColor(item) }}><Icon size={21} aria-hidden="true" /></span>
+      <FurnitureIcon type={item.type} color={furnishingColor(item)} size={21} />
       <div><strong>{item.name}</strong><span>{product ? `${product.brand} · ${product.columns ? 'BESPOKE 키친핏' : item.productId}` : furnishingTypes[item.type].name}</span></div>
     </div>
     {product && <div className="studio-product-spec">
@@ -93,15 +101,27 @@ function Inspector({ item, items, commit, duplicate, remove }) {
       </>}
       {candidates.length > (currentIsListed ? 1 : 0) && <label className="studio-field">
         <span>제품 바꾸기</span>
-        <select value={currentIsListed ? item.productId : ''} onChange={(event) => commit({
+        <select value={currentIsListed ? catalogId : ''} onChange={(event) => commit({
           ...modelPatch(event.target.value), ...(item.type === 'lamp' && { drop: undefined }),
           ...(product?.columns && { panelColors: undefined }),
+          ...(product?.removableGrille && { grilleOn: undefined }),
         })}>
           {!currentIsListed && <option value="" disabled>제품 선택</option>}
-          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.name} · {candidate.columns ? candidate.finish : id}</option>)}
+          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.catalogName ?? candidate.name} · {candidate.columns ? candidate.finish : id}</option>)}
         </select>
       </label>}
+      {isOnebody && <WasherColorSelect value={item.productId} onChange={productId => commit({
+        productId,
+        name: item.name === product.name ? products[productId].name : item.name,
+      })} />}
       <InspectorField label="이름" value={item.name} onCommit={(name) => commit({ name })} />
+      {product?.removableGrille && <label className="studio-field">
+        <span>전면 그릴</span>
+        <select value={item.grilleOn === false ? 'off' : 'on'} onChange={event => commit({ grilleOn: event.target.value === 'on' })}>
+          <option value="on">장착</option>
+          <option value="off">분리</option>
+        </select>
+      </label>}
       {product?.mount && <div className="studio-lamp-settings">
         <div><span>{product.mount === 'ceiling' ? '천장' : support ? `${support.name} 상판` : '바닥'}</span>
           {item.type === 'lamp' && <button type="button" aria-label="조명 전원" aria-pressed={item.lightOn !== false}
@@ -126,7 +146,8 @@ function Inspector({ item, items, commit, duplicate, remove }) {
     <div className="studio-item-actions" role="group" aria-label="가구 편집 도구">
       <button type="button" onClick={() => commit({ rotation: (item.rotation + 90) % 360 })}><RotateCw size={16} aria-hidden="true" /> 90° 회전</button>
       <button type="button" onClick={duplicate}><Copy size={16} aria-hidden="true" /> 복제</button>
-      <IconButton label="가구 삭제" icon={Trash2} className="studio-delete" onClick={remove} />
+      <IconButton label="가구 삭제" icon={Trash2} className="studio-delete" onClick={remove}
+        title="가구 삭제 (Backspace / Delete)" aria-keyshortcuts="Backspace Delete" />
     </div>
     <div className={`studio-placement ${warnings.length ? 'warning' : ''}`} role="status">
       {warnings.length ? <><CircleAlert size={17} aria-hidden="true" /><ul>{warnings.map((message) => <li key={message}>{message}</li>)}</ul></>
@@ -224,29 +245,6 @@ function SpaceBar({ book, setBook, onCreated }) {
   </nav>;
 }
 
-function ProductLibrary({ add }) {
-  const [brand, setBrand] = useState('IKEA');
-  return <>
-    <div className="studio-catalog-filter" role="group" aria-label="제품 종류">
-      {Object.entries(brands).map(([key, label]) => <button type="button" key={key} aria-pressed={brand === key}
-        onClick={() => setBrand(key)}>{label}</button>)}
-    </div>
-    <div className="studio-catalog">
-      {productEntries.filter(([, product]) => (product.collection ?? product.brand) === brand).map(([id, product]) => {
-        const Icon = icons[product.type];
-        return <button key={id} type="button" className="studio-preset" onClick={() => add(id)} aria-label={`${product.name} 추가`}>
-          <span className="studio-object-icon" style={{ '--object-color': product.color }}><Icon size={18} aria-hidden="true" /></span>
-          <span><strong>{product.name}</strong><small>{sizeLabel(product.size)}</small></span>
-          <Plus size={15} aria-hidden="true" />
-        </button>;
-      })}
-    </div>
-    <button type="button" className="studio-custom" onClick={() => add(null)} aria-label="사용자 가구 추가">
-      <Plus size={15} aria-hidden="true" /> 직접 입력
-    </button>
-  </>;
-}
-
 function WalkControls({ height, setHeight, fov, setFov, scene, ready }) {
   return <div className="studio-walk-settings" inert={!ready}>
     <label>눈높이 <span aria-hidden="true">{height} cm</span><input type="range" min="90" max="200" step="1" value={height} aria-valuetext={`${height} cm`}
@@ -272,8 +270,9 @@ function App() {
   const space = activeSpace(book);
   const [selectedId, setSelectedId] = useState(() => {
     const wanted = params.get('select');
-    return (wanted && space.items.find(item => item.productId === wanted)?.id) || (params.has('palette') ? '' : space.items[0]?.id) || '';
+    return (wanted && space.items.find(item => item.productId === wanted)?.id) || '';
   });
+  const [showPlacedList, setShowPlacedList] = useState(false);
   const [roomId, setRoomId] = useState(() => rooms.find(room => room.id === params.get('room'))?.id ?? 'living');
   const [paletteView, setPaletteView] = useState(() => params.get('palette'));
   const [mode, setMode] = useState(initialWalk ? 'walk' : 'plan');
@@ -286,8 +285,10 @@ function App() {
   const [walkStatus, setWalkStatus] = useState('');
   const [walkReady, setWalkReady] = useState(false);
   const scene = useRef(null);
+  const furnitureTools = useRef(null);
   const { items } = space;
   const selected = items.find(({ id }) => id === selectedId);
+  const ToolsIcon = showPlacedList ? List : Scan;
   const room = rooms.find(({ id }) => id === roomId);
   const dimensions = measureRoom(room);
 
@@ -347,8 +348,21 @@ function App() {
   function add(productId, copy) {
     const source = copy && rooms.find(({ boundary }) => pointInBoundary(copy.x / 1000, copy.z / 1000, boundary));
     const item = addFurniture(productId, source?.id ?? roomId, items, copy, selectedId);
-    change((existing) => [...existing, item]);
-    setSelectedId(item.id);
+    change(existing => [...existing, item]);
+    selectItem(item.id);
+  }
+
+  function selectItem(id) {
+    setSelectedId(id);
+    if (id) setShowPlacedList(false);
+  }
+
+  function selectFromList(id) {
+    selectItem(id);
+    furnitureTools.current?.focus({ preventScroll: true });
+    if (window.matchMedia('(max-width: 560px)').matches) {
+      furnitureTools.current?.scrollIntoView({ block: 'start' });
+    }
   }
 
   const pickRoom = useCallback((id) => {
@@ -358,7 +372,7 @@ function App() {
 
   function selectRoom(id) {
     pickRoom(id);
-    if (mode === 'plan') setSelectedId('');
+    if (mode === 'plan') selectItem('');
   }
 
   function changePaletteView(view) {
@@ -417,21 +431,7 @@ function App() {
       </div>
       <SpaceBar book={book} setBook={setBook} onCreated={(room) => { if (room) setRoomId(room); }} />
       <div className="studio-workspace">
-        <aside className="studio-library" aria-labelledby="library-title">
-          <div className="studio-panel-heading"><Armchair size={18} aria-hidden="true" /><h2 id="library-title">가구·조명·가전 추가</h2></div>
-          <ProductLibrary add={add} />
-          <div className="studio-inventory">
-            <div className="studio-inventory-title"><h2>배치 목록 <span>{items.length}</span></h2>
-              <button type="button" aria-label="가구 배치 모두 비우기" disabled={!items.length} onClick={() => change(() => [])}>비우기</button>
-            </div>
-            {items.length > 0 ? <ul aria-label="배치한 가구 목록">{items.map((item) => {
-              const Icon = icons[item.type];
-              return <li key={item.id}><button type="button" aria-pressed={item.id === selectedId} onClick={() => setSelectedId(item.id)}>
-                <Icon size={15} aria-hidden="true" /> <span>{item.name}</span>
-              </button></li>;
-            })}</ul> : <p>배치한 가구가 없어요.</p>}
-          </div>
-        </aside>
+        <FurnitureAddPanel key={space.id} {...{ items, room, add }} />
 
         <section className="studio-view" aria-label="84B 가구 배치 보기">
           <div className="studio-toolbar">
@@ -452,7 +452,7 @@ function App() {
             view={paletteView} setView={changePaletteView} />
           <div className="studio-stage" data-view={mode} onKeyDown={editOnPlan}>
             {mode === 'plan' && <PlanCanvas {...{ items, roomId, selectedId, zoom, pan, setPan, zoomPlan, selectRoom }}
-              selectItem={setSelectedId} commitMove={({ id, x, z }) => update(id, { x, z })} />}
+              selectItem={selectItem} commitMove={({ id, x, z }) => update(id, { x, z })} />}
             {previewOpened && !unavailable && <Suspense fallback={mode === 'orbit' && <p className="studio-stage-message" role="status">3D 화면을 준비하고 있어요.</p>}>
               <Preview {...{ scene, mode, items, height, fov, setUnavailable, setWalkStatus, walkReady, setWalkReady }}
                 room={roomId} selected={selectedId} onPickRoom={pickRoom} />
@@ -481,11 +481,22 @@ function App() {
           </footer>
         </section>
 
-        <aside className="studio-inspector" aria-labelledby="inspector-title">
-          <div className="studio-panel-heading"><Scan size={17} aria-hidden="true" /><h2 id="inspector-title">배치 상세</h2></div>
-          {selected ? <Inspector key={selected.id} item={selected} items={items} commit={(patch) => update(selected.id, patch)}
-            duplicate={() => add(null, selected)} remove={() => change((existing) => existing.filter(({ id }) => id !== selected.id))} />
-            : <div className="studio-empty"><Box size={27} aria-hidden="true" /><p>가구를 선택하면 크기와 위치를 조정할 수 있어요.</p></div>}
+        <aside ref={furnitureTools} tabIndex={-1} className="studio-inspector" aria-labelledby="inspector-title">
+          <div className="studio-panel-heading studio-furniture-tools-heading">
+            <ToolsIcon size={18} aria-hidden="true" /><h2 id="inspector-title">{showPlacedList ? '배치 목록' : '배치 상세'}</h2>
+            <button type="button" className="studio-furniture-action" aria-controls="placed-furniture-list"
+              aria-expanded={showPlacedList} onClick={() => setShowPlacedList(open => !open)}>
+              {showPlacedList ? '배치 상세' : '배치 목록'}
+            </button>
+          </div>
+          <div id="placed-furniture-list" hidden={!showPlacedList}>
+            <PlacedFurnitureList key={space.id} {...{ items, selectedId }} select={selectFromList} clear={() => change(() => [])} />
+          </div>
+          <div hidden={showPlacedList}>
+            {selected ? <Inspector key={selected.id} item={selected} items={items} commit={(patch) => update(selected.id, patch)}
+              duplicate={() => add(null, selected)} remove={() => change(existing => existing.filter(({ id }) => id !== selected.id))} />
+              : <div className="studio-furniture-empty"><Box size={25} aria-hidden="true" /><p>평면에서 가구를 선택하면 상세를 편집할 수 있어요.</p></div>}
+          </div>
         </aside>
       </div>
     </main>

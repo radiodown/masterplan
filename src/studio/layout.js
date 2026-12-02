@@ -245,21 +245,33 @@ function rotatePoint(x, z, angle) {
   return [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)];
 }
 
-// 상판 위에 놓이는 물건의 바닥면. 원형 받침이 없으면(스피커·액자) 외형 전체가 바닥면이다.
+function footOffset(item, product, rotation) {
+  const [w, d] = product.size;
+  return rotatePoint((product.baseOffsetX ?? 0) * item.width / w, (product.baseOffsetZ ?? 0) * item.depth / d, rotation);
+}
+
+// 후면 단자가 돌출된 스피커는 상판과 닿는 캐비닛 바닥으로 지지 여부를 판단한다.
 function lampFoot(item, product) {
   const [w, d] = product.size;
-  const [dx, dz] = rotatePoint((product.baseOffsetX ?? 0) * item.width / w, 0, item.rotation);
-  const [bw, bd] = product.baseDiameter ? [product.baseDiameter, product.baseDiameter] : [w, d];
-  return { x: item.x + dx, z: item.z + dz, width: bw * item.width / w, depth: bd * item.depth / d, rotation: item.rotation };
+  const [dx, dz] = footOffset(item, product, item.rotation);
+  const [bw, bd] = product.baseDiameter ? [product.baseDiameter, product.baseDiameter] : product.cabinet ?? product.size;
+  return { x: item.x + dx, z: item.z + dz, width: bw * item.width / w, depth: bd * item.depth / d,
+    rotation: item.rotation, rectangularCabinet: Boolean(product.cabinet && !product.baseDiameter) };
 }
 
 function onTop(foot, host) {
   const [x, z] = rotatePoint(foot.x - host.x, foot.z - host.z, -host.rotation);
   const angle = radians(foot.rotation - host.rotation), c = Math.cos(angle), s = Math.sin(angle);
+  const tray = productOf(host)?.model === 'gladom';
+  if (foot.rectangularCabinet) {
+    return corners({ ...foot, x, z, angle }).every(([u, v]) => tray
+      ? Math.hypot(u / (host.width * .47), v / (host.depth * .47)) <= 1
+      : Math.abs(u) <= host.width / 2 && Math.abs(v) <= host.depth / 2);
+  }
   const rx = foot.width / 2, rz = foot.depth / 2;
   if (Math.abs(x) + Math.hypot(rx * c, rz * s) > host.width / 2 ||
       Math.abs(z) + Math.hypot(rx * s, rz * c) > host.depth / 2) return false;
-  if (productOf(host)?.model !== 'gladom') return true;
+  if (!tray) return true;
   // 트레이의 솟은 테두리 안에 원형 받침 전체가 놓이는지 검사한다.
   for (let i = 0; i < 32; i++) {
     const u = rx * Math.cos(i * Math.PI / 16), v = rz * Math.sin(i * Math.PI / 16);
@@ -306,7 +318,7 @@ export function patchFurniture(items, id, patch) {
     const [u, v] = rotatePoint(foot.x - before.x, foot.z - before.z, -before.rotation);
     const [dx, dz] = rotatePoint(u * after.width / before.width, v * after.depth / before.depth, after.rotation);
     const rotation = (item.rotation + after.rotation - before.rotation + 360) % 360;
-    const [ox, oz] = rotatePoint((product.baseOffsetX ?? 0) * item.width / product.size[0], 0, rotation);
+    const [ox, oz] = footOffset(item, product, rotation);
     const bound = (n, axis) => Math.max(limits[axis][0], Math.min(limits[axis][1], Math.round(n)));
     return { ...item, rotation, x: bound(after.x + dx - ox, 'x'), z: bound(after.z + dz - oz, 'z') };
   });
@@ -351,7 +363,7 @@ export function addFurniture(productId, roomId, items, copy, selectedId) {
     const rank = host => host.id === selectedId ? -1 : Math.hypot(host.x - origin.x, host.z - origin.z);
     for (const host of hosts.sort((a, b) => rank(a) - rank(b))) {
       for (const [u, v] of [[0, 0], [-.24, 0], [.24, 0], [0, -.24], [0, .24]]) {
-        const [dx, dz] = rotatePoint(host.width * u - (product.baseOffsetX ?? 0), host.depth * v, host.rotation);
+        const [dx, dz] = rotatePoint(host.width * u - (product.baseOffsetX ?? 0), host.depth * v - (product.baseOffsetZ ?? 0), host.rotation);
         const item = { ...origin, x: Math.round(host.x + dx), z: Math.round(host.z + dz), rotation: host.rotation };
         if (mountingOf(item, items).support === host && !placementWarnings(item, items).length) return item;
       }
@@ -406,6 +418,7 @@ const layoutKey = 'forest-plan.84b.studio.v3';
 export function validateItems(items) {
   if (!Array.isArray(items) || !items.every((item) => item && typeof item.id === 'string' &&
     typeof item.name === 'string' && Object.hasOwn(furnishingTypes, item.type) &&
+    (!productOf(item)?.removableGrille || item.grilleOn === undefined || typeof item.grilleOn === 'boolean') &&
     (item.type !== 'lamp' || ((item.lightOn === undefined || typeof item.lightOn === 'boolean') &&
       (item.drop === undefined || (Number.isInteger(item.drop) && item.drop > 0 && item.drop <= ceilingMm)))) &&
     Object.keys(limits).every(key => {

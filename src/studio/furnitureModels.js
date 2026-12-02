@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { cushion, deskTop, duvet, furnitureParts, loft, mediaTop, piping, turnedProfile } from './furnitureGeometry.js';
 import { chair } from './chairModels.js';
 import { lamp } from './lampModels.js';
+import { holmerud } from './holmerudModel.js';
+import { denton85, setSpeakerGrille } from './dentonModel.js';
 import { bespokeDishwasher, fitOnebodyDoors, jetBot, kitchenFit, onebody } from './applianceModels.js';
 import { bespokeFridgeSet, makeDoorMaterials, setDoorColors } from './bespokeFridgeModel.js';
 import { fridgeSetId } from './bespokeColumns.js';
@@ -387,7 +389,7 @@ function drawers(part, { w, d, h, color, get }) {
 
 const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp, speaker, rug, art, plant };
 const productDesigns = {
-  stenared,
+  stenared, holmerud, 'denton-85': denton85,
   'bespoke-kitchen-fit': kitchenFit, 'bespoke-onebody': onebody, 'bespoke-steam': jetBot,
   'bespoke-dishwasher': bespokeDishwasher, [fridgeSetId]: bespokeFridgeSet,
 };
@@ -422,6 +424,7 @@ export function makeFurnitureModels() {
         templates.set(key, model ?? part.finish());
       }
       const root = templates.get(key).clone();
+      if (product?.removableGrille) setSpeakerGrille(root, item);
       if (build === onebody) fitOnebodyDoors(root, item, product.size);
       if (build === bespokeFridgeSet) {
         const doors = makeDoorMaterials(root);

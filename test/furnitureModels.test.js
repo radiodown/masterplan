@@ -83,6 +83,29 @@ test('미케 상판에서 배선 트레이가 보이고 베스토 세 칸의 뒤
   }
 });
 
+test('홀메루드 긴 선반은 앞뒤로 열리고 짧은 칸의 중앙에만 보강판이 있다', t => {
+  const library = makeFurnitureModels();
+  t.after(() => library.dispose());
+  const item = modelPatch('005.414.23'), root = library.create(item);
+  root.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
+  root.updateMatrixWorld(true);
+  const hit = (from, direction) => new Raycaster(new Vector3(...from), new Vector3(...direction)).intersectObject(root)[0];
+  const origin = [-.114, .26, .061], mm = value => Math.round(value * 1000);
+  assert.equal(mm(hit(origin, [1, 0, 0]).distance + hit(origin, [-1, 0, 0]).distance), 530);
+  for (const [y, opening] of [[.26, 205], [.45, 105]]) {
+    const pos = [origin[0], y, origin[2]];
+    assert.equal(mm(hit(pos, [0, 1, 0]).distance + hit(pos, [0, -1, 0]).distance), opening);
+    assert.equal(hit([pos[0], y, .22], [0, 0, -1]), undefined);
+  }
+  for (const sign of [-1, 1]) {
+    const toward = [0, 0, -sign];
+    assert.equal(mm(hit([.205, .30, sign * .30], toward).point.z), sign * 8);
+    assert.equal(hit([.33, .30, sign * .30], toward), undefined);
+  }
+  assert.equal(mm(hit([.32, .25, .06], [0, -1, 0]).point.y), 180);
+  assert.equal(mm(hit([0, .01, .002], [0, 1, 0]).point.y), 70);
+});
+
 test('원바디의 가로 또는 높이를 편집해도 두 도어와 전면 타공이 맞물리고 유리 뒤로 드럼이 보인다', (t) => {
   const library = makeFurnitureModels();
   t.after(() => library.dispose());

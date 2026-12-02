@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { turnedProfile } from './furnitureGeometry.js';
+import { isjakt, isjaktLights } from './isjaktModel.js';
 
 function nessino(part, get, color) {
   const resin = get(color, 'lacquer'), warm = get('#ffc478', 'diffuser');
@@ -68,22 +69,22 @@ function readingArm(part, get, color) {
   part.put(get('#fff0d9', 'diffuser'), turnedProfile([[0, .095], [.05, .075], [.086, .035], [.098, .004]]), .17, 1.222, 0);
 }
 
-const designs = { nessino, 'tolomeo-micro': tolomeo, ilio, castore, 'reading-arm': readingArm };
+const designs = { nessino, 'tolomeo-micro': tolomeo, ilio, castore, isjakt, 'reading-arm': readingArm };
 export function lamp(part, { model, get, color }) {
   (designs[model] ?? nessino)(part, get, color);
 }
 
 // 광원 위치는 정규화된 모델 좌표, 조사 방향은 제품 기본 자세의 로컬 좌표다.
 const sources = {
-  nessino: { position: [0, .575, 0], color: 0xffc27a, intensity: 1.3, reach: 2.3 },
-  'tolomeo-micro': { position: [.397, .715, 0], color: 0xffe1ba, intensity: 2.2, reach: 2.6, direction: [.47, -.88, 0], angle: .80 },
-  ilio: { position: [0, 1.003, 0], color: 0xffdbab, intensity: 8.5, reach: 4, direction: [0, 1, 0], angle: .89 },
-  castore: { position: [0, .125 / .72, 0], color: 0xffe3bf, intensity: 3.7, reach: 3.5 },
-  'reading-arm': { position: [.17 / .54, 1.2 / 1.34, 0], color: 0xffd9a8, intensity: 3.2, reach: 3, direction: [0, -1, 0], angle: .75 },
+  nessino: [{ position: [0, .575, 0], color: 0xffc27a, intensity: 1.3, reach: 2.3 }],
+  'tolomeo-micro': [{ position: [.397, .715, 0], color: 0xffe1ba, intensity: 2.2, reach: 2.6, direction: [.47, -.88, 0], angle: .80 }],
+  ilio: [{ position: [0, 1.003, 0], color: 0xffdbab, intensity: 8.5, reach: 4, direction: [0, 1, 0], angle: .89 }],
+  castore: [{ position: [0, .125 / .72, 0], color: 0xffe3bf, intensity: 3.7, reach: 3.5 }],
+  isjakt: isjaktLights,
+  'reading-arm': [{ position: [.17 / .54, 1.2 / 1.34, 0], color: 0xffd9a8, intensity: 3.2, reach: 3, direction: [0, -1, 0], angle: .75 }],
 };
 
-export function attachLampLight(root, product) {
-  const spec = sources[product.model];
+export function attachLampLight(root, product, spec = sources[product.model][0]) {
   const light = spec.direction
     ? new THREE.SpotLight(spec.color, spec.intensity, spec.reach, spec.angle, .6)
     : new THREE.PointLight(spec.color, spec.intensity, spec.reach);
@@ -96,6 +97,10 @@ export function attachLampLight(root, product) {
   }
   root.add(light);
   return light;
+}
+
+export function attachLampLights(root, product) {
+  return sources[product.model].map(spec => attachLampLight(root, product, spec));
 }
 
 export function setSuspensionLength(root, extra) {

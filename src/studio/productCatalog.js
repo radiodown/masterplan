@@ -24,14 +24,19 @@ export const furnishingTypes = {
 
 export const customSize = [1000, 600, 800];
 
+export const onebodyColorOptions = [
+  { id: 'WH90F2522BBHW', label: '화이트' },
+  { id: 'WH90F2522AAHS', label: '다크스틸' },
+];
+
 // 제조사 제품 페이지에 표기된 외형 치수를 가로 × 깊이 × 높이(mm) 순서로 기록합니다.
 export const products = {
   '694.828.31': {
-    brand: 'IKEA', type: 'sofa', model: 'kivik', name: '쉬비크 3인 소파', size: [2280, 950, 830], color: '#596063',
+    brand: 'IKEA', type: 'sofa', model: 'kivik', listed: false, name: '쉬비크 3인 소파', size: [2280, 950, 830], color: '#596063',
     finish: '트레순드 앤트러싸이트', url: 'https://www.ikea.com/kr/ko/p/kivik-3-seat-sofa-tresund-anthracite-s69482831/',
   },
   '194.405.94': {
-    brand: 'IKEA', type: 'sofa', model: 'kivik', name: '쉬비크 2인 소파', size: [1900, 950, 830], color: '#a89c8c',
+    brand: 'IKEA', type: 'sofa', model: 'kivik', listed: false, name: '쉬비크 2인 소파', size: [1900, 950, 830], color: '#a89c8c',
     finish: '티블레뷔 베이지/그레이', url: 'https://www.ikea.com/kr/ko/p/kivik-2-seat-sofa-tibbleby-beige-grey-s19440594/',
   },
   '890.052.64': {
@@ -51,16 +56,21 @@ export const products = {
     brand: 'IKEA', type: 'table', model: 'lack', name: '라크 커피테이블', size: [900, 550, 450], color: '#f0ebe2',
     finish: '화이트', url: 'https://www.ikea.com/kr/ko/p/lack-coffee-table-white-70449906/',
   },
+  '005.414.23': {
+    brand: 'IKEA', type: 'table', model: 'holmerud', name: '홀메루드 보조테이블', size: [805, 305, 520], color: '#d9ba94',
+    finish: 'HOLMERUD · 참나무무늬 포일 · 오픈 선반',
+    url: 'https://www.ikea.com/kr/ko/p/holmerud-side-table-oak-effect-00541423/',
+  },
   '803.542.76': {
     brand: 'IKEA', type: 'desk', model: 'micke', name: '미케 책상', size: [1050, 500, 750], color: '#edeee8',
     finish: '화이트', url: 'https://www.ikea.com/kr/ko/p/micke-desk-white-80354276/',
   },
   '104.079.28': {
-    brand: 'IKEA', type: 'closet', model: 'brimnes', name: '브림네스 3도어 옷장', size: [1170, 500, 1900], color: '#ece8df',
+    brand: 'IKEA', type: 'closet', model: 'brimnes', listed: false, name: '브림네스 3도어 옷장', size: [1170, 500, 1900], color: '#ece8df',
     finish: '화이트', url: 'https://www.ikea.com/kr/ko/p/brimnes-wardrobe-with-3-doors-white-10407928/',
   },
   '902.945.26': {
-    brand: 'IKEA', type: 'console', model: 'besta', name: '베스토 TV장', size: [1800, 400, 380], color: '#eae6df',
+    brand: 'IKEA', type: 'console', model: 'besta', listed: false, name: '베스토 TV장', size: [1800, 400, 380], color: '#eae6df',
     finish: '화이트 · 도어 미포함 프레임', url: 'https://www.ikea.com/kr/ko/p/besta-tv-bench-white-90294526/',
   },
   '804.572.36': {
@@ -80,11 +90,11 @@ export const products = {
     finish: '화이트 · 양쪽이 열린 2 × 2칸', url: 'https://www.ikea.com/kr/ko/p/kallax-shelving-unit-white-70351886/',
   },
   '005.220.47': {
-    brand: 'IKEA', type: 'shelf', model: 'billy', name: '빌리 책장', size: [800, 280, 2020], color: '#ebe7df',
+    brand: 'IKEA', type: 'shelf', model: 'billy', listed: false, name: '빌리 책장', size: [800, 280, 2020], color: '#ebe7df',
     finish: '화이트 · 높이 조절 선반', url: 'https://www.ikea.com/kr/ko/p/billy-bookcase-white-00522047/',
   },
   '404.735.49': {
-    brand: 'IKEA', type: 'drawers', model: 'alex', name: '알렉스 5단 서랍장', size: [360, 580, 700], color: '#e6e7df',
+    brand: 'IKEA', type: 'drawers', model: 'alex', listed: false, name: '알렉스 5단 서랍장', size: [360, 580, 700], color: '#e6e7df',
     finish: '화이트 · 손잡이 홈이 있는 서랍', url: 'https://www.ikea.com/kr/ko/p/alex-drawer-unit-white-40473549/',
   },
   '0039070A': {
@@ -105,14 +115,21 @@ export const products = {
     brand: 'Artemide', type: 'lamp', model: 'castore', name: '카스토레 25 펜던트', size: [250, 250, 720], color: '#f4ede0',
     mount: 'ceiling', maxDrop: 2220, finish: 'Castore 25 · 화이트 블로운 글라스', url: 'https://www.artemide.com/en/subfamily/24759/castore-sospensione',
   },
+  '904.597.15': {
+    brand: 'IKEA', type: 'lamp', model: 'isjakt', name: '이샥트 플로어스탠드·독서등', size: [500, 240, 1800], color: '#c8c3ba',
+    mount: 'floor', baseDiameter: 240, baseOffsetX: -105, finish: 'ISJAKT · 니켈 도금 · 상향등과 독서등 · 2700 K',
+    url: 'https://www.ikea.com/kr/ko/p/isjakt-led-floor-uplighter-reading-lamp-dimmable-nickel-plated-90459715/',
+    // 제품 사진의 기본 자세를 기준으로 한 발광면 중심과 지름(mm), 독서등 기울기(°).
+    heads: { upper: { x: -140, diameter: 220 }, reading: { x: 200, diameter: 100, height: 1015, tilt: -10 } },
+  },
   // 서재형 거실 프리셋. 실제 제품은 공식 치수를, '제안' 품목은 추천 크기를 기록합니다.
   '604.927.83': {
-    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', bodyFinish: 'wood', books: true,
+    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', listed: false, bodyFinish: 'wood', books: true,
     name: '빌리 책장 · 오크무늬', size: [800, 280, 2020], color: '#b38b5f',
     finish: '오크무늬 · 높이 연장 없이 2.3 m 천장에 맞춤', url: 'https://www.ikea.com/kr/ko/search/?q=billy%20oak',
   },
   '904.773.85': {
-    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', bodyFinish: 'wood', books: true,
+    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', listed: false, bodyFinish: 'wood', books: true,
     name: '빌리 낮은 책장 · 오크무늬', size: [800, 280, 1060], color: '#b38b5f',
     finish: '오크무늬 · 조절 선반 2개 · 위에 스피커를 올림', url: 'https://www.ikea.com/kr/ko/search/?q=billy%20oak',
   },
@@ -122,17 +139,23 @@ export const products = {
     finish: '오크무늬 · 77 × 147 cm 유닛을 가로로 눕혀 2단 4칸', url: 'https://www.ikea.com/kr/ko/search/?q=kallax%20oak',
   },
   LS50META: {
-    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor', name: 'KEF LS50 Meta',
+    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor', listed: false, name: 'KEF LS50 Meta',
     size: [200, 278, 302], color: '#2f3133', cabinet: [200, 278, 302], mount: 'surface', baseDiameter: 200,
     finish: '카본 블랙 · 책장이나 상판 위에 올림', url: 'https://us.kef.com/products/ls50-meta',
   },
   'LS50META-STAND': {
-    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor-stand', name: 'KEF LS50 Meta + 스탠드',
+    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor-stand', listed: false, name: 'KEF LS50 Meta + 스탠드',
     size: [240, 300, 1002], color: '#2f3133', cabinet: [200, 278, 302],
     finish: '카본 블랙 · 스피커 200 × 278 × 302 mm · 스탠드 700 mm', url: 'https://us.kef.com/products/ls50-meta',
   },
+  'W-DEN85-WAL': {
+    brand: 'Wharfedale', type: 'speaker', model: 'denton-85', name: '와피데일 덴톤 85 월넛',
+    size: [240, 287, 340], cabinet: [240, 275, 340], color: '#865c3a', mount: 'surface', baseOffsetZ: 6,
+    removableGrille: true, finish: 'Denton 85th Anniversary · 앤티크 월넛 무늬목 · 1통',
+    url: 'https://www.wharfedale.co.uk/products/denton-85?variant=49337350586716',
+  },
   'library-sofa': {
-    brand: '제안', collection: 'library', type: 'sofa', model: 'lowback', bodyFinish: 'leather',
+    brand: '제안', collection: 'library', type: 'sofa', model: 'lowback', listed: false, bodyFinish: 'leather',
     name: '코냑 가죽 로우백 3인 소파', size: [2300, 950, 760], color: '#8b5330',
     finish: '제안 품목 · 천연가죽 코냑 · 등받이 높이 760 mm',
   },
@@ -154,21 +177,21 @@ export const products = {
     finish: '제안 품목 · 브라스 · 아래로 비추는 갓 · 2700K',
   },
   'library-art-large': {
-    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', mount: 'surface', name: '기대어 두는 액자 · 대',
+    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', listed: false, mount: 'surface', name: '기대어 두는 액자 · 대',
     size: [700, 70, 900], color: '#5f4130', art: ['#e9e0cd', '#c58a4a', '#6f7d4f', '#2f3a3a'],
     finish: '제안 품목 · 월넛 프레임 · 추상화 프린트',
   },
   'library-art-small': {
-    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', mount: 'surface', name: '기대어 두는 액자 · 소',
+    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', listed: false, mount: 'surface', name: '기대어 두는 액자 · 소',
     size: [500, 60, 650], color: '#2b2b2b', art: ['#efe8da', '#8b5330', '#cdbd9f', '#3d4a5c'],
     finish: '제안 품목 · 블랙 프레임 · 드로잉 프린트',
   },
   'library-olive': {
-    brand: '제안', collection: 'library', type: 'plant', model: 'olive-tree', name: '올리브나무 화분',
+    brand: '제안', collection: 'library', type: 'plant', model: 'olive-tree', listed: false, name: '올리브나무 화분',
     size: [600, 600, 1700], color: '#6f7d4f', finish: '제안 품목 · 테라코타 화분 · 높이 1.7 m',
   },
   'library-rug': {
-    brand: '제안', collection: 'library', type: 'rug', model: 'wool', name: '울 러그 200 × 300',
+    brand: '제안', collection: 'library', type: 'rug', model: 'wool', listed: false, name: '울 러그 200 × 300',
     size: [3000, 2000, 12], color: '#cdbd9f', finish: '제안 품목 · 오트밀 울 · 소파 앞다리만 올림',
   },
   [fridgeSetId]: {
@@ -177,7 +200,7 @@ export const products = {
     url: 'https://www.samsung.com/sec/kimchi-refrigerators/',
   },
   RF60DB9KF201: {
-    brand: '삼성전자', type: 'fridge', model: 'bespoke-kitchen-fit', name: '비스포크 키친핏 615L', size: [912, 683, 1853], color: '#e6e3da',
+    brand: '삼성전자', type: 'fridge', model: 'bespoke-kitchen-fit', listed: false, name: '비스포크 키친핏 615L', size: [912, 683, 1853], color: '#e6e3da',
     finish: '코타 화이트 · 본체 규격', url: 'https://www.samsung.com/sec/support/model/RF60DB9KF201/',
   },
   RF85C90F101: {
@@ -198,14 +221,15 @@ export const products = {
   },
   WH90F2522BBHW: {
     brand: '삼성전자', type: 'laundry', model: 'bespoke-onebody', tower: true, name: '비스포크 AI 원바디 25/22kg · 화이트', size: [686, 875, 1890], color: '#f4f4f3',
+    catalogName: '비스포크 AI 원바디 25/22kg',
     bodyFinish: 'powderCoat', finish: '화이트 · 177.8 mm LCD · 상하 결합형', url: 'https://www.samsung.com/sec/support/model/WH90F2522BBHW/',
   },
   WH90F2522AAHS: {
-    brand: '삼성전자', type: 'laundry', model: 'bespoke-onebody', tower: true, name: '비스포크 AI 원바디 25/22kg · 다크스틸', size: [686, 875, 1890], color: '#545757',
+    brand: '삼성전자', type: 'laundry', model: 'bespoke-onebody', listed: false, tower: true, name: '비스포크 AI 원바디 25/22kg · 다크스틸', size: [686, 875, 1890], color: '#545757',
     finish: '다크스틸 · 177.8 mm LCD · 상하 결합형', url: 'https://www.samsung.com/sec/support/model/WH90F2522AAHS/',
   },
   VR7MD97716G: {
-    brand: '삼성전자', type: 'robot', model: 'bespoke-steam', name: '비스포크 AI 스팀', size: [445, 510, 547], color: '#b8aca0',
+    brand: '삼성전자', type: 'robot', model: 'bespoke-steam', name: '비스포크 AI 스팀 로봇청소기', size: [445, 510, 547], color: '#b8aca0',
     finish: '새틴 그레이지 · 본체와 스테이션 포함', url: 'https://www.samsung.com/sec/support/model/VR7MD97716G/',
   },
   DW90F79P1USWS: {
@@ -214,6 +238,8 @@ export const products = {
     url: 'https://www.samsung.com/sec/dishwashers/built-in-dw90f79p1usws-d2c/DW90F79P1USWS/',
   },
 };
+
+export const listedProductEntries = Object.entries(products).filter(([, product]) => product.listed !== false);
 
 export function productOf({ productId, type }) {
   const product = products[productId];

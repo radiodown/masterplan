@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { interiorCeilingHeight } from '../src/floorPlan84b.js';
 import { makeFurnitureModels } from '../src/studio/furnitureModels.js';
+import { makeFurniture } from '../src/studio/furnitureScene.js';
 import { attachLampLight, setSuspensionLength } from '../src/studio/lampModels.js';
 import { addFurniture, canStandAt, exampleLayout, mountingOf, patchFurniture, placementWarnings } from '../src/studio/layout.js';
 import { modelPatch, productOf } from '../src/studio/productCatalog.js';
@@ -100,4 +101,33 @@ test('네 제품의 광원이 배광에 맞고 같은 제품 두 개를 독립�
     library.setLightOn(first, true);
     assert.equal(firstShade.material, secondShade.material);
   }
+});
+
+test('이샥트는 두 확산판에서 서로 다른 방향으로 빛을 내고 광원 제한과 가구별 전원을 따른다', t => {
+  const furniture = makeFurniture({ capabilities: { maxFragmentUniforms: 224 } });
+  t.after(() => furniture.dispose());
+  const items = [6000, 6600, 7200].map((x, i) => itemAt(String(i), '904.597.15', x, 12100, 90));
+  furniture.update(items);
+  furniture.group.updateMatrixWorld(true);
+  const roots = furniture.group.children.filter(child => child.isGroup);
+  const spots = root => root.children.filter(child => child.isSpotLight);
+  const [upper, reading] = spots(roots[0]);
+  assert.equal(spots(roots[0]).length, 2);
+  for (const light of [upper, reading]) {
+    const origin = light.getWorldPosition(new Vector3());
+    const direction = light.target.getWorldPosition(new Vector3()).sub(origin).normalize();
+    if (light === upper) assert.ok(direction.y > .999);
+    else assert.ok(direction.y < -.95 && direction.x < -.10);
+    const [surface] = new Raycaster(origin, direction.negate(), 0, .005).intersectObject(roots[0]);
+    assert.equal(surface?.object.material.name, 'diffuser');
+  }
+  const eye = roots[0].position.clone();
+  furniture.lightView(eye, 'living');
+  assert.equal(roots.flatMap(spots).filter(light => light.visible).length, 4);
+  furniture.update(items.map((item, index) => index === 0 ? { ...item, lightOn: false } : item));
+  furniture.lightView(eye, 'living');
+  assert.deepEqual(roots.map(root => spots(root).filter(light => light.visible).length), [0, 2, 2]);
+  const emission = root => root.children.find(mesh => mesh.material?.name === 'diffuser').material.emissive.getHex();
+  assert.equal(emission(roots[0]), 0);
+  assert.notEqual(emission(roots[1]), 0);
 });

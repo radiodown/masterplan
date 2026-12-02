@@ -4,7 +4,8 @@ import { rooms } from '../floorPlan84b.js';
 import { mountingOf, pointInBoundary } from './layout.js';
 import { furnishingColor, productOf } from './productCatalog.js';
 import { makeFurnitureModels } from './furnitureModels.js';
-import { attachLampLight, setSuspensionLength } from './lampModels.js';
+import { setSpeakerGrille } from './dentonModel.js';
+import { attachLampLights, setSuspensionLength } from './lampModels.js';
 
 export function makeFurniture(renderer) {
   // Leave room for interior lighting and PBR materials in the fragment shader.
@@ -89,24 +90,28 @@ export function makeFurniture(renderer) {
           }
           const root = models.create(item) ?? applianceOrCustom(item);
           addedModel = true;
-          instance = { key, aspect, root, light: product?.type === 'lamp' && product.mount && attachLampLight(root, product) };
+          const lights = product?.type === 'lamp' && product.mount ? attachLampLights(root, product) : [];
+          instance = { key, aspect, root, lights };
           instances.set(item.id, instance);
           group.add(root);
         }
         const { root } = instance;
         if (product?.columns) models.updateDoorColors(root, item);
+        if (product?.removableGrille) setSpeakerGrille(root, item);
         const x = item.x / 1000, z = item.z / 1000;
         const mount = mountingOf(item, items);
         instance.height = mount.height / 1000;
         root.position.set(x, mount.bottom / 1000, z);
         root.rotation.y = -THREE.MathUtils.degToRad(item.rotation);
         root.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
-        if (instance.light) {
+        if (instance.lights.length) {
           const on = item.lightOn !== false;
           models.setLightOn(root, on);
-          instance.light.visible = on;
-          instance.room = rooms.find(room => pointInBoundary(x, z, room.boundary))?.id;
-          if (on) powered.push(instance);
+          const room = rooms.find(room => pointInBoundary(x, z, room.boundary))?.id;
+          for (const light of instance.lights) {
+            light.visible = on;
+            if (on) powered.push({ light, room, root });
+          }
           if (product.mount === 'ceiling') setSuspensionLength(root, mount.height / item.height - 1);
         }
       }
@@ -124,14 +129,14 @@ export function makeFurniture(renderer) {
     },
     lightView(position, roomId) {
       const openPlan = id => id === 'living' || id === 'kitchen';
-      const nearby = powered.filter(instance => {
-        const visible = !roomId || instance.room === roomId || (openPlan(roomId) && openPlan(instance.room));
-        instance.light.visible = visible;
+      const nearby = powered.filter(({ room, light }) => {
+        const visible = !roomId || room === roomId || (openPlan(roomId) && openPlan(room));
+        light.visible = visible;
         return visible;
       });
       if (nearby.length > lightCapacity) {
         nearby.sort((a, b) => a.root.position.distanceToSquared(position) - b.root.position.distanceToSquared(position));
-        for (const instance of nearby.slice(lightCapacity)) instance.light.visible = false;
+        for (const { light } of nearby.slice(lightCapacity)) light.visible = false;
       }
     },
     dispose() {

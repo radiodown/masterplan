@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dentonArtwork } from './dentonArtwork.js';
 
 const tau = 2 * Math.PI;
 
@@ -24,7 +25,8 @@ function texture(width, height, sample) {
   const pixels = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      pixels.set([...sample(x / width, y / height, x, y), 255], (y * width + x) * 4);
+      const [r, g, b, a = 255] = sample(x / width, y / height, x, y);
+      pixels.set([r, g, b, a], (y * width + x) * 4);
     }
   }
   const map = new THREE.DataTexture(new Uint8Array(pixels.buffer), width, height);
@@ -128,7 +130,43 @@ function perforation(u, v) {
 }
 
 const quartzChips = noiseTile(117, 93, 60467887);
+const walnutFibres = noiseTile(153, 9, 851932), walnutPores = noiseTile(241, 78, 85165);
+function walnutVeneer(u, v) {
+  const drift = .012 * Math.sin(tau * v) + .019 * (slowGrain(v, u) - .5);
+  const x = u + drift, dx = x - .58, dy = v - .20;
+  const arch = Math.hypot(dx, .22 * dy);
+  const figure = Math.exp(-19 * dx * dx - 2.5 * dy * dy);
+  const ring = .5 + .5 * Math.cos(tau * (19 * arch + .8 * slowGrain(x, v)));
+  const ray = walnutFibres(x + .012 * figure * ring, v);
+  return 246 - 44 * ray ** 2 - 41 * figure * ring ** 5 - 24 * walnutPores(x, v) ** 3;
+}
+
+const oakFibres = noiseTile(187, 12, 41423), oakPores = noiseTile(307, 95, 5849);
+function oakFoil(u, v) {
+  const x = u + .018 * (slowGrain(v, u) - .5) + .009 * Math.sin(tau * (v + .6 * u));
+  const radius = Math.hypot(x - .43, .23 * (v - .28));
+  const ring = .5 + .5 * Math.cos(tau * (28 * radius + .28 * slowGrain(x, v)));
+  const fibre = oakFibres(x + .006 * ring, v), pores = oakPores(x, v);
+  return 249 - 25 * fibre ** 2 - 18 * ring ** 6 * (.3 + .7 * fibre) - 24 * pores ** 4;
+}
+
 const surfaceTiles = {
+  oakFoil: { size: 768, sample: oakFoil },
+  walnutVeneer: { size: 512, sample: walnutVeneer },
+  speakerCloth: { size: 128, repeat: 44, sample: (u, v) => {
+    const warp = .5 + .5 * Math.cos(tau * (8 * u + 4 * v)), weft = .5 + .5 * Math.cos(tau * (8 * u - 4 * v));
+    return 62 + 157 * Math.max(warp ** 4, .86 * weft ** 3) + 23 * flecks(u, v);
+  } },
+  speakerFelt: { size: 128, repeat: 24, sample: (u, v) => 209 + 40 * flecks(4 * u, 4 * v) },
+  wovenKevlar: { size: 64, repeat: 94, sample: (u, v) => {
+    const warp = .5 + .5 * Math.cos(tau * 7 * (u + v)), weft = .5 + .5 * Math.cos(tau * 7 * (u - v));
+    return 135 + 103 * (Math.floor(u * 14) % 2 ? warp : weft);
+  } },
+  tweeterMesh: { size: 64, repeat: 110, cutout: true, sample: (u, v) => {
+    const row = Math.floor(v * 6);
+    const dx = ((u * 6 + (row % 2) / 2) % 1) - .5, dy = (v * 6 % 1) - .5;
+    return 255 * THREE.MathUtils.smoothstep(Math.hypot(dx, dy), .27, .37);
+  } },
   quartz: { size: 256, repeat: 1.5, sample: (u, v) =>
     253 - 7 * flecks(u, v) - 18 * THREE.MathUtils.smoothstep(quartzChips(u, v), .58, .92) },
   bamboo: { size: 256, repeat: 1.6, sample: (u, v) => {
@@ -140,13 +178,15 @@ const surfaceTiles = {
   perforatedSteel: { size: 64, repeat: 68, sample: perforation },
 };
 
-function surfaceMap({ size, repeat, sample }) {
+function surfaceMap({ size, repeat, sample, cutout }) {
   const map = texture(size, size, (u, v) => {
     const value = sample(u, v);
-    return [value, value, value];
+    return cutout ? [255, 255, 255, value] : [value, value, value];
   });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repeat, repeat);
+  if (repeat) {
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(repeat, repeat);
+  }
   map.anisotropy = 4;
   return map;
 }
@@ -172,6 +212,15 @@ export function makeFurnitureMaterials() {
     paint: { roughness: .55 },
     fabric: { map: weave, bumpMap: weave, bumpScale: .00065, roughness: .95 },
     wood: { map: grain, bumpMap: grain, bumpScale: .00035, roughness: .48 },
+    oakFoil: { roughness: .53, bumpScale: .00007 },
+    walnutVeneer: { roughness: .48, specularIntensity: .42, bumpScale: .00012 },
+    speakerCloth: { roughness: .93, bumpScale: .00019 },
+    speakerFelt: { roughness: .96, bumpScale: .00004 },
+    portLining: { roughness: 1, specularIntensity: .04 },
+    wovenKevlar: { roughness: .46, metalness: .18, bumpScale: .00010 },
+    tweeterMesh: { roughness: .44, metalness: .50, alphaTest: .43 },
+    wharfedaleBadge: { roughness: .38, metalness: .45 },
+    dentonPlate: { roughness: .46, metalness: .28 },
     quartz: { roughness: .34, bumpScale: .00006 },
     bamboo: { roughness: .43, bumpScale: .00018 },
     leather: { bumpMap: weave, bumpScale: .00018, roughness: .56 },
@@ -179,6 +228,7 @@ export function makeFurnitureMaterials() {
     satin: { roughness: .37, metalness: .19 },
     lacquer: { roughness: .26, metalness: .10 },
     metal: { roughness: .3, metalness: .72 },
+    brushedNickel: { bumpScale: .00006, roughness: .27, metalness: .92 },
     diffuser: { roughness: .38 },
     canopy: { roughness: .56 },
     suspensionCord: { roughness: .78 },
@@ -206,11 +256,21 @@ export function makeFurnitureMaterials() {
     get(color, finish = 'paint') {
       const key = `${finish}/${color}`;
       if (!materials.has(key)) {
-        const Material = finishes[finish]?.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+        const settings = finishes[finish];
+        const Material = settings?.clearcoat || settings?.specularIntensity !== undefined ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
         const material = new Material({ name: finish, color, ...finishes[finish] });
-        if (surfaceTiles[finish]) {
-          if (!surfaceMaps.has(finish)) surfaceMaps.set(finish, surfaceMap(surfaceTiles[finish]));
-          material.map = material.bumpMap = surfaceMaps.get(finish);
+        const tile = finish === 'brushedNickel' ? 'brushedSteel' : finish;
+        if (surfaceTiles[tile]) {
+          if (!surfaceMaps.has(tile)) surfaceMaps.set(tile, surfaceMap(surfaceTiles[tile]));
+          material.map = surfaceMaps.get(tile);
+          if (finishes[finish].bumpScale) material.bumpMap = material.map;
+        }
+        if (finish === 'wharfedaleBadge' || finish === 'dentonPlate') {
+          const map = dentonArtwork(finish);
+          if (map) {
+            material.map = map;
+            surfaceMaps.set(finish, map);
+          }
         }
         if (finish === 'lcd') {
           display ??= controlScreen();

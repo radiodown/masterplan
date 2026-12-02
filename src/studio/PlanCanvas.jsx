@@ -147,9 +147,15 @@ function drawFurniture(context, item, active, warning, scale) {
   context.rotate(item.rotation * Math.PI / 180);
   context.beginPath();
   if (['nessino', 'gladom', 'castore', 'olive-tree'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
-  else if (model === 'tolomeo-micro') context.ellipse(-w * .311, 0, w * .189, d / 2, 0, 0, Math.PI * 2);
-  else if (model === 'reading-arm') context.ellipse(-w * .241, 0, w * .259, d / 2, 0, 0, Math.PI * 2);
-  else context.roundRect(x, z, w, d, model === 'stenared' ? .025 * Math.min(w, d) : Math.min(.07, w / 4, d / 4));
+  else if (item.type === 'lamp' && product?.baseOffsetX) {
+    const [width, depth] = product.size, diameter = product.baseDiameter ?? depth;
+    context.ellipse(w * product.baseOffsetX / width, 0, w * diameter / (2 * width), d * diameter / (2 * depth), 0, 0, Math.PI * 2);
+  }
+  else if (model === 'holmerud') context.rect(x, z, w, d);
+  else if (model === 'denton-85') {
+    const bodyDepth = d * product.cabinet[1] / product.size[1];
+    context.roundRect(x, d / 2 - bodyDepth, w, bodyDepth, .007 * Math.min(w, d));
+  } else context.roundRect(x, z, w, d, model === 'stenared' ? .025 * Math.min(w, d) : Math.min(.07, w / 4, d / 4));
   context.fillStyle = furnishingColor(item);
   context.fill();
   context.strokeStyle = accent;
@@ -229,6 +235,10 @@ function drawFurniture(context, item, active, warning, scale) {
     }
   } else if (item.type === 'rug') {
     panel(0, 0, 1 - .12 / w, 1 - .12 / d, .01, '#ffffff1c', '#7d6b4f40');
+  } else if (model === 'denton-85') {
+    const terminalDepth = d * (1 - product.cabinet[1] / product.size[1]);
+    rectangle(context, [-.055 * w, z, .055 * w, z + terminalDepth], '#999182');
+    rectangle(context, [-.46 * w, d * .465, .46 * w, d * .492], item.grilleOn === false ? '#51443a' : '#373531');
   } else if (item.type === 'speaker') {
     panel(0, 0, .83, .93, .12, '#55575a');
     context.beginPath();
@@ -247,6 +257,13 @@ function drawFurniture(context, item, active, warning, scale) {
     if (model === 'alex') panel(0, .40, .35, .055, .015, '#818276');
   } else if (item.type === 'lamp') {
     const lit = item.lightOn !== false;
+    function head(cx, rx, rz) {
+      context.beginPath();
+      context.ellipse(cx, 0, rx, rz, 0, 0, Math.PI * 2);
+      context.fillStyle = lit ? '#ffdb9c' : '#999a8d';
+      context.fill();
+      context.strokeStyle = accent; context.lineWidth = .85 / scale; context.stroke();
+    }
     if (model === 'tolomeo-micro') {
       context.beginPath();
       context.moveTo(-w * .31, 0); context.lineTo(-w * .44, 0); context.lineTo(w * .36, .035 * d);
@@ -257,13 +274,20 @@ function drawFurniture(context, item, active, warning, scale) {
       context.moveTo(-w * .241, 0); context.lineTo(w * .315, 0);
       context.strokeStyle = accent; context.lineWidth = Math.max(w * .02, 1.4 / scale); context.stroke();
     }
-    context.beginPath();
-    const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : model === 'reading-arm' ? .185 : .31;
-    const arm = model === 'tolomeo-micro' ? .37 : model === 'reading-arm' ? .315 : 0;
-    context.ellipse(arm * w, 0, w * radius, d * (model === 'tolomeo-micro' ? .34 : model === 'reading-arm' ? .36 : radius), 0, 0, Math.PI * 2);
-    context.fillStyle = lit ? '#ffdb9c' : '#999a8d';
-    context.fill();
-    context.strokeStyle = accent; context.lineWidth = .85 / scale; context.stroke();
+    if (model === 'isjakt') {
+      const { upper, reading } = product.heads;
+      const sx = w / product.size[0], sz = d / product.size[1];
+      context.beginPath();
+      context.moveTo((2 * product.baseOffsetX - upper.x) * sx, 0);
+      context.lineTo(reading.x * sx, 0);
+      context.strokeStyle = accent; context.lineWidth = Math.max(12 * sz, 1.4 / scale); context.stroke();
+      head(reading.x * sx, reading.diameter * sx / 2, reading.diameter * sz / 2 * Math.cos(reading.tilt * Math.PI / 180));
+      head(upper.x * sx, upper.diameter * sx / 2, upper.diameter * sz / 2);
+    } else {
+      const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : model === 'reading-arm' ? .185 : .31;
+      const arm = model === 'tolomeo-micro' ? .37 : model === 'reading-arm' ? .315 : 0;
+      head(arm * w, w * radius, d * (model === 'tolomeo-micro' ? .34 : model === 'reading-arm' ? .36 : radius));
+    }
   } else if (item.type === 'robot') {
     rectangle(context, [x + .05 * w, z + .07 * d, -x - .05 * w, z + .48 * d], detail);
     context.beginPath();
