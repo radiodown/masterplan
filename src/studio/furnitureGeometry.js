@@ -27,14 +27,14 @@ function surface(vertices, indices) {
   return geometry;
 }
 
-// 각 단면은 [높이, 가로, 깊이] 순서이며 아래에서 위로 잇는다.
+// 단면은 아래에서 위로 이으며, 중심을 옮기면 비스듬한 다리도 양 끝이 수평이 된다.
 export function loft(rows, radius) {
   const vertices = [], indices = [];
   let count;
-  for (const [y, w, d] of rows) {
+  for (const [y, w, d, centerX = 0, centerZ = 0] of rows) {
     const rim = roundedLoop(w, d, Math.min(radius, w * .48, d * .48));
     count = rim.length;
-    for (const [x, z] of rim) vertices.push(x, y, z);
+    for (const [x, z] of rim) vertices.push(centerX + x, y, centerZ + z);
   }
   const top = (rows.length - 1) * count;
   for (let i = 0; i < count; i++) {
@@ -201,15 +201,16 @@ export function furnitureParts() {
       if (!batches.has(material)) batches.set(material, []);
       batches.get(material).push(geometry.toNonIndexed());
     },
-    finish() {
+    finish(referenceBounds) {
       const group = new THREE.Group();
       for (const [material, pieces] of batches) {
         const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
-        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.castShadow = !material.transparent;
+        mesh.receiveShadow = true;
         group.add(mesh);
       }
       // 기울어진 등받이와 다리까지 포함한 외곽을 편집기의 중심과 단위 치수에 맞춘다.
-      const bounds = new THREE.Box3().setFromObject(group, true);
+      const bounds = referenceBounds ?? new THREE.Box3().setFromObject(group, true);
       const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
       for (const mesh of group.children) {
         mesh.geometry.translate(-center.x, -bounds.min.y, -center.z).scale(1 / size.x, 1 / size.y, 1 / size.z);

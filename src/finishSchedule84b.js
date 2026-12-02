@@ -1,4 +1,4 @@
-// materials_84B.pdf pp. 6–9. span is the size of the entire repeating photo atlas, in metres.
+// materials_84B.pdf pp. 3, 6–9. span is the size of the entire repeating photo atlas, in metres.
 // The schedule gives tile modules. The standard plank layout (95 × 800 mm) and weave scale are visual estimates.
 export const finishes84b = {
   plank: { label: '기본 강마루', sample: 'standard-plank', span: [3.2, 1.14], color: '#ddddcf', roughness: .48, relief: .00065 },
@@ -17,7 +17,7 @@ export const finishes84b = {
   balconyPaint: { label: '발코니 도장 · KCC YA541 참조', color: '#fbf8ef', roughness: .9 },
   balconySkirt: { label: '발코니 걸레받이 · KCC HB0180 참조', color: '#aeaaaa', roughness: .77 },
   trim: { label: '현대L&C P1MK5T', sample: 'p1mk5t', span: [.82, .35], color: '#dddfd2', roughness: .54 },
-  entryStone: { label: '현관 디딤판·걸레받이 지정 천연석', sample: 'entry-stone', span: [.9, .35], color: '#e0d8c7', roughness: .42 },
+  entryStone: { label: '지정 천연석', sample: 'entry-stone', span: [.9, .35], color: '#e0d8c7', roughness: .42 },
   basicWorktop: { label: '라이온켐텍 LV562 브라운헤이즈 · 기본형', sample: 'lv562', span: [.92, .40], color: '#b9b0a1', roughness: .43 },
   upperCabinet: { label: '피앤데코 PN54001PUK · 다크 우드', sample: 'pn54001puk', span: [1.13, 1.42], color: '#40362e', roughness: .45 },
   cabinetPet: { label: 'LX하우시스 KAEL8-SR · PET', color: '#f0ece9', roughness: .48 },

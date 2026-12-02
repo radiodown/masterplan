@@ -56,6 +56,101 @@ function ash(u, v) {
   return [254 - grain, 252 - grain * 1.13, 249 - grain * 1.3];
 }
 
+function controlScreen() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 216;
+  const ctx = canvas.getContext('2d');
+  const background = ctx.createLinearGradient(0, 0, 384, 216);
+  background.addColorStop(0, '#171f26');
+  background.addColorStop(.58, '#344854');
+  background.addColorStop(1, '#151d25');
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, 384, 216);
+  for (const [y, title, accent, symbol] of [[15, 'AI 맞춤건조+', '#e49c76', '☀'], [113, 'AI 맞춤세탁+', '#82afd6', '≈']]) {
+    ctx.fillStyle = 'rgba(168, 197, 211, .12)';
+    ctx.beginPath();
+    ctx.roundRect(11, y, 362, 88, 12);
+    ctx.fill();
+    ctx.fillStyle = '#f1f4f3';
+    ctx.font = '600 22px "Malgun Gothic", sans-serif';
+    ctx.fillText(title, 25, y + 31);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(39, y + 61, 13, 0, tau);
+    ctx.fill();
+    ctx.fillStyle = '#f5f8fb';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(symbol, 32, y + 67);
+    ctx.font = '15px "Malgun Gothic", sans-serif';
+    ctx.fillText('표준', 61, y + 66);
+    ctx.fillText('▷  시작', 294, y + 60);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function ratingPlate({ sku, capacity }) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 224;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#e5e4dd';
+  ctx.fillRect(0, 0, 512, 224);
+  ctx.fillStyle = '#282c2d';
+  ctx.font = 'bold 38px Arial, sans-serif';
+  ctx.fillText('SAMSUNG', 22, 55);
+  ctx.font = '19px Arial, sans-serif';
+  ctx.fillText('BESPOKE', 389, 53);
+  ctx.fillRect(22, 71, 468, 2);
+  ctx.font = '18px Arial, sans-serif';
+  ctx.fillText('MODEL', 22, 118);
+  ctx.fillText('CAPACITY', 22, 170);
+  ctx.font = 'bold 24px Arial, sans-serif';
+  ctx.fillText(sku, 171, 119);
+  ctx.fillText(capacity + ' L', 171, 171);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+function perforation(u, v) {
+  const row = Math.floor(v * 2);
+  const dx = ((u + row * .25) * 2 % 1) - .5, dy = (v * 2 % 1) - .5;
+  const radius = Math.hypot(dx, dy);
+  const metal = THREE.MathUtils.smoothstep(radius, .27, .36);
+  const lip = 23 * Math.exp(-((radius - .38) ** 2) / .003) * (dx - dy);
+  return 39 + 203 * metal + lip;
+}
+
+const quartzChips = noiseTile(117, 93, 60467887);
+const surfaceTiles = {
+  quartz: { size: 256, repeat: 1.5, sample: (u, v) =>
+    253 - 7 * flecks(u, v) - 18 * THREE.MathUtils.smoothstep(quartzChips(u, v), .58, .92) },
+  bamboo: { size: 256, repeat: 1.6, sample: (u, v) => {
+    const strip = Math.floor(u * 48) / 48;
+    return 251 - 12 * fibres(v, u) - 9 * slowGrain(v, strip) - 5 * Math.cos(tau * 48 * u) ** 18;
+  } },
+  powderCoat: { size: 64, repeat: 8, sample: (u, v) => 247 + 8 * flecks(u, v) },
+  brushedSteel: { size: 128, repeat: 3.5, sample: (u, v) => 236 + 16 * fibres(u, v) + 3 * Math.cos(tau * v * 33) },
+  perforatedSteel: { size: 64, repeat: 68, sample: perforation },
+};
+
+function surfaceMap({ size, repeat, sample }) {
+  const map = texture(size, size, (u, v) => {
+    const value = sample(u, v);
+    return [value, value, value];
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeat, repeat);
+  map.anisotropy = 4;
+  return map;
+}
+
 export function makeFurnitureMaterials() {
   const weave = texture(128, 128, textile);
   const grain = texture(256, 256, ash);
@@ -71,10 +166,15 @@ export function makeFurnitureMaterials() {
     const value = 142 + 98 * daylight;
     return [value - 6, value + 1, value + 3];
   });
+  const surfaceMaps = new Map();
+  let display;
   const finishes = {
     paint: { roughness: .55 },
     fabric: { map: weave, bumpMap: weave, bumpScale: .00065, roughness: .95 },
     wood: { map: grain, bumpMap: grain, bumpScale: .00035, roughness: .48 },
+    quartz: { roughness: .34, bumpScale: .00006 },
+    bamboo: { roughness: .43, bumpScale: .00018 },
+    leather: { bumpMap: weave, bumpScale: .00018, roughness: .56 },
     rubber: { roughness: .88 },
     satin: { roughness: .37, metalness: .19 },
     lacquer: { roughness: .26, metalness: .10 },
@@ -83,13 +183,43 @@ export function makeFurnitureMaterials() {
     canopy: { roughness: .56 },
     suspensionCord: { roughness: .78 },
     mirror: { map: silver, roughness: .075, metalness: .48 },
+    powderCoat: { bumpScale: .00012, roughness: .51, metalness: .13 },
+    dockedSatin: { roughness: .37, metalness: .19, vertexColors: true },
+    brushedSteel: { bumpScale: .00010, roughness: .34, metalness: .48 },
+    perforatedSteel: { bumpScale: .00055, roughness: .39, metalness: .52 },
+    smokedGlass: { roughness: .09, clearcoat: 1, clearcoatRoughness: .06, transparent: true, opacity: .49, depthWrite: false },
+    satinGlass: { roughness: .36, metalness: .02, clearcoat: .48, clearcoatRoughness: .27 },
+    bespokeGlass: { roughness: .29, metalness: 0, ior: 1.49, clearcoat: .72, clearcoatRoughness: .16 },
+    indicator: { roughness: .4, emissive: '#d7e5e9', emissiveIntensity: .42 },
+    lcd: { roughness: .32, emissive: '#ffffff', emissiveIntensity: .38 },
   };
   const materials = new Map(), emitters = new Map();
   return {
+    label(column) {
+      if (!materials.has(column.sku)) {
+        const map = ratingPlate(column);
+        if (map) surfaceMaps.set(column.sku, map);
+        materials.set(column.sku, new THREE.MeshStandardMaterial({ map, name: column.sku + '_Label', roughness: .69 }));
+      }
+      return materials.get(column.sku);
+    },
     get(color, finish = 'paint') {
       const key = `${finish}/${color}`;
       if (!materials.has(key)) {
-        const material = new THREE.MeshStandardMaterial({ name: finish, color, ...finishes[finish] });
+        const Material = finishes[finish]?.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+        const material = new Material({ name: finish, color, ...finishes[finish] });
+        if (surfaceTiles[finish]) {
+          if (!surfaceMaps.has(finish)) surfaceMaps.set(finish, surfaceMap(surfaceTiles[finish]));
+          material.map = material.bumpMap = surfaceMaps.get(finish);
+        }
+        if (finish === 'lcd') {
+          display ??= controlScreen();
+          material.map = material.emissiveMap = display;
+          if (!display) {
+            material.color.set('#364651');
+            material.emissive.copy(material.color);
+          }
+        }
         materials.set(key, material);
         if (finish === 'diffuser') {
           const unlit = material.clone();
@@ -109,7 +239,7 @@ export function makeFurnitureMaterials() {
     },
     dispose() {
       for (const material of materials.values()) material.dispose();
-      for (const map of [weave, grain, silver]) map.dispose();
+      for (const map of [weave, grain, silver, display, ...surfaceMaps.values()]) map?.dispose();
     },
   };
 }

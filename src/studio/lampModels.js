@@ -56,7 +56,19 @@ function castore(part, get) {
     [.075, .719], [.07, .72], [0, .72]]), 0, 0, 0);
 }
 
-const designs = { nessino, 'tolomeo-micro': tolomeo, ilio, castore };
+// 의자 옆에서 팔을 뻗어 아래로 비추는 브라스 리딩 램프. 받침 중심은 모델 중심에서 -0.13 m.
+function readingArm(part, get, color) {
+  const brass = get(color, 'metal'), dark = get('#2a2724', 'satin'), cable = get('#3b3733', 'rubber');
+  part.put(brass, turnedProfile([[0, 0], [.14, 0], [.142, .006], [.138, .018], [.12, .022], [0, .022]]), -.13, 0, 0);
+  part.leg(brass, [-.13, .02, 0], [-.13, 1.28, 0], .011, .011);
+  part.put(dark, new THREE.SphereGeometry(.018, 20, 14), -.13, 1.28, 0);
+  part.leg(brass, [-.13, 1.28, 0], [.17, 1.325, 0], .008, .008);
+  part.leg(cable, [-.12, .03, .012], [-.12, 1.26, .012], .002, .002);
+  part.put(brass, turnedProfile([[.1, 0], [.102, .004], [.092, .05], [.064, .088], [.03, .108], [0, .112]]), .17, 1.222, 0);
+  part.put(get('#fff0d9', 'diffuser'), turnedProfile([[0, .095], [.05, .075], [.086, .035], [.098, .004]]), .17, 1.222, 0);
+}
+
+const designs = { nessino, 'tolomeo-micro': tolomeo, ilio, castore, 'reading-arm': readingArm };
 export function lamp(part, { model, get, color }) {
   (designs[model] ?? nessino)(part, get, color);
 }
@@ -67,6 +79,7 @@ const sources = {
   'tolomeo-micro': { position: [.397, .715, 0], color: 0xffe1ba, intensity: 2.2, reach: 2.6, direction: [.47, -.88, 0], angle: .80 },
   ilio: { position: [0, 1.003, 0], color: 0xffdbab, intensity: 8.5, reach: 4, direction: [0, 1, 0], angle: .89 },
   castore: { position: [0, .125 / .72, 0], color: 0xffe3bf, intensity: 3.7, reach: 3.5 },
+  'reading-arm': { position: [.17 / .54, 1.2 / 1.34, 0], color: 0xffd9a8, intensity: 3.2, reach: 3, direction: [0, -1, 0], angle: .75 },
 };
 
 export function attachLampLight(root, product) {

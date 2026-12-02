@@ -1,7 +1,9 @@
 import {
-  balconyDoor, bathrooms, bathServiceBoundary, doorLeaf, doors, facadeOpenings, floorSurfaceHeight, interiorCeilingHeight, interiorWalls,
-  kitchenWorktop, perimeterWalls, refrigeratorCabinet, rooms, showerScreenLayout, unitInteriorBoundary,
+  balconyDoor, balconyDoorFrameWidth, balconyDoorPanels, balconyPanelFootprint, bathrooms, bathServiceBoundary, bedroom2Dressing, corridorPantry, dishwasherBay, dishwasherBayPose, doorFootprint, doorLeaves, doorOpeningHeight, doors, entryPantry, facadeOpenings, floorSurfaceHeight,
+  fridgeBayPose, fridgeBaySize, interiorCeilingHeight, interiorWalls, kitchenBaseSections, kitchenWorktop, perimeterWalls, powderVanity, primaryDressing,
+  refrigeratorCabinet, rooms, shoeCabinet, showerScreenLayout, storageLayouts, unitInteriorBoundary, utilityWasher,
 } from '../floorPlan84b.js';
+import { fridgeSetId } from './bespokeColumns.js';
 import { customSize, furnishingTypes, modelPatch, productDimensions, productOf } from './productCatalog.js';
 
 export const limits = {
@@ -9,13 +11,18 @@ export const limits = {
   x: [-1000, 11500], z: [-1000, 16500], rotation: [0, 359],
 };
 
+const rugHeightRange = [1, limits.height[1]];
+export function itemRange(type, key) {
+  return type === 'rug' && key === 'height' ? rugHeightRange : limits[key];
+}
+
 export const viewpoints = {
   living: [4.54, 10.91, 139, -9], kitchen: [7.36, 9.26, 99, -7], 'bedroom-1': [3.05, 11.54, 235, -8],
-  'bedroom-2': [5.75, 5.50, 37], 'bedroom-3': [4.29, 2.60, 59, -9], entry: [2.78, 5.78, 85],
-  corridor: [4.46, 6, 180], 'pantry-1': [2.72, 6.94, 90], 'pantry-2': [5.55, 6.79, 90],
-  'bedroom-1-dressing': [1.12, 7.98, 18], 'bedroom-2-dressing': [7.05, 7.02, 70],
-  powder: [1.44, 9.82, 270], 'shared-bath': [3.65, 4.16, 291, -16], 'primary-bath': [2.115, 9.80, 69, -29],
-  utility: [9.16, 6.72, 60], balcony: [2.85, 14.66, 180], 'outdoor-unit': [.82, 14.72, 180],
+  'bedroom-2': [5.75, 5.50, 37], 'bedroom-3': [4.29, 2.60, 59, -9], entry: [2.56, 6.20, 12, 3],
+  corridor: [4.46, 6, 180], [entryPantry.id]: [2.24, 6.75, 104, -9], [corridorPantry.id]: [5.22, 7.23, 48, -12],
+  [primaryDressing.id]: [primaryDressing.center[0], 9.035, 0, -15], [bedroom2Dressing.id]: [bedroom2Dressing.center[0], 6.38, 180, -12],
+  powder: [1.91, 10.12, 282, -20], 'shared-bath': [3.65, 4.16, 291, -16], 'primary-bath': [2.115, 9.80, 69, -29],
+  utility: [8.95, 7.50, 44, -20], balcony: [2.85, 14.66, 180], 'outdoor-unit': [.82, 14.72, 180],
 };
 
 function createItem(id, productId, x, z, rotation = 0) {
@@ -24,27 +31,36 @@ function createItem(id, productId, x, z, rotation = 0) {
 }
 
 export const fridgeBayRect = refrigeratorCabinet.opening;
-const [bayLeft, bayBack, bayRight, bayFront] = fridgeBayRect.map((value) => Math.round(value * 1000));
-export const fridgeBaySize = [bayRight - bayLeft, bayFront - bayBack, Math.round(refrigeratorCabinet.openingHeight * 1000)];
+export { fridgeBayPose, fridgeBaySize };
 
-export function fridgeBayPose(depth) {
-  const backGap = Math.max(0, Math.min(20, fridgeBaySize[1] - depth));
-  return { x: Math.round((bayLeft + bayRight) / 2), z: bayBack + Math.ceil(depth / 2) + backGap, rotation: 0 };
-}
-
-const fridgeExample = createItem('example-fridge', 'RF60DB9KF201', 0, 0);
+const fridgeExample = createItem('example-fridge', fridgeSetId, 0, 0);
+const dishwasher = modelPatch(dishwasherBay.productId);
+const defaultDishwasher = { id: 'example-dishwasher', ...dishwasher, ...dishwasherBayPose(dishwasher.depth) };
+const defaultWasher = { id: 'example-washer', ...modelPatch(utilityWasher.productId), ...utilityWasher.pose };
+const stenared = modelPatch('604.678.87');
+const [peninsulaEnd, peninsulaBack, , peninsulaFront] = kitchenWorktop.sections[2];
+const diningTable = {
+  id: 'example-table', ...stenared, rotation: 0,
+  x: Math.round(peninsulaEnd * 1000 - stenared.width / 2), z: Math.round((peninsulaBack + peninsulaFront) * 500),
+};
+const diningChairs = [
+  createItem('example-dining-chair-1', '804.572.36', diningTable.x - 340, diningTable.z - 645),
+  createItem('example-dining-chair-2', '804.572.36', diningTable.x - 340, diningTable.z + 645, 180),
+  createItem('example-dining-chair-3', '804.572.36', diningTable.x - stenared.width / 2 - 270, diningTable.z, 270),
+  createItem('example-dining-chair-4', '804.572.36', diningTable.x + 340, diningTable.z + 645, 180),
+];
+const diningPendant = createItem('example-pendant', '1053010A', diningTable.x, diningTable.z);
 export const exampleLayout = [
   createItem('example-sofa', '694.828.31', 4610, 12850, 270),
   createItem('example-console', '902.945.26', 7970, 12850, 90),
   createItem('example-coffee', '704.499.06', 6080, 12900, 90),
-  createItem('example-table', '803.657.17', 5410, 9620),
+  diningTable,
   createItem('example-bed', '890.052.64', 1490, 12560),
   createItem('example-desk', '803.542.76', 7120, 2650, 180),
-  { ...fridgeExample, ...fridgeBayPose(fridgeExample.depth) },
-  createItem('example-dining-chair-1', '804.572.36', 5070, 8950),
-  createItem('example-dining-chair-2', '804.572.36', 5070, 10290, 180),
-  createItem('example-dining-chair-3', '804.572.36', 5750, 8950),
-  createItem('example-dining-chair-4', '804.572.36', 5750, 10290, 180),
+  { ...fridgeExample, ...fridgeBayPose(fridgeExample.depth, true) },
+  defaultDishwasher,
+  defaultWasher,
+  ...diningChairs,
   createItem('example-side-table', '004.119.97', 4610, 11390),
   createItem('example-nessino', '0039070A', 4610, 11390),
   createItem('example-reading-chair', '192.407.88', 7420, 14300, 116),
@@ -54,15 +70,89 @@ export const exampleLayout = [
   createItem('example-bookcase', '005.220.47', 5030, 310),
   createItem('example-shelf', '703.518.86', 5720, 3470),
   createItem('example-task-light', 'A011800', 6850, 2550),
-  createItem('example-pendant', '1053010A', 5410, 9620),
+  diningPendant,
 ];
+
+// 서재형 거실: 서쪽 벽(침실 1 쪽)에 2단 칼락스 두 개를 눕혀 길게 두고 그 위에 스피커와 기대어 둔 액자를 올린다.
+// 소파는 책장을 바라보고, 독서 의자는 커피테이블 남쪽 창가에서 소파와 마주 본다.
+// 의자 옆 리딩 램프는 갓이 의자 팔걸이 쪽(북쪽)으로 뻗고, 남서쪽 창가 모서리에 올리브나무를 둔다.
+// 스피커는 뒷모서리가 벽에 닿지 않는 범위에서 소파 쪽으로 15° 돌려 둔다.
+const libraryLiving = [
+  ['library-shelf-1', '603.958.76', 4155, 12360, 270],
+  ['library-shelf-2', '603.958.76', 4155, 13840, 270],
+  ['library-rug', 'library-rug', 5900, 13000, 90],
+  ['library-speaker-left', 'LS50META', 4170, 11850, 285],
+  ['library-speaker-right', 'LS50META', 4170, 14150, 255],
+  ['library-sofa', 'library-sofa', 7015, 13000, 90],
+  ['library-table', 'library-table', 5790, 13000, 90],
+  ['library-side-table', '004.119.97', 7000, 11550],
+  ['library-table-lamp', '0039070A', 7000, 11550],
+  ['library-art-large', 'library-art-large', 4000, 12700, 270],
+  ['library-art-small', 'library-art-small', 3995, 13450, 270],
+  ['library-lounge', 'library-lounge', 5800, 14300, 180],
+  ['library-reading-lamp', 'library-reading-lamp', 6350, 14470, 270],
+  ['library-olive', 'library-olive', 4750, 14700],
+];
+
+export const presets = {
+  library: {
+    name: '서재형 거실', room: 'living',
+    summary: 'TV 없이 책장 벽, 북쉘프 스피커, 책장을 바라보는 가죽 소파와 창가 독서 의자로 꾸민 거실',
+    palette: [['벽', '#ece6da'], ['오크', '#b38b5f'], ['월넛', '#5f4130'], ['코냑', '#8b5330'], ['울', '#cdbd9f']],
+    items: libraryLiving,
+    // 소파 뒤 창가 통로에서 소파 너머 책장 벽과 스피커를 바라본다.
+    viewpoint: [7.95, 12.3, 252, -10], marker: 'library-sofa',
+  },
+};
+
+// 프리셋 대표 가구가 그 방에 있으면 프리셋의 1인칭 시작 시점을 쓴다.
+export function startViewpoint(roomId, items) {
+  if (roomId === 'kitchen' && items.some(item => item.productId === stenared.productId &&
+    item.x === diningTable.x && item.z === diningTable.z)) return [4.78, 9.02, 114, -15];
+  const preset = Object.values(presets).find(({ room, marker }) => room === roomId && items.some(item =>
+    item.productId === marker && pointInBoundary(item.x / 1000, item.z / 1000, rooms.find(({ id }) => id === room).boundary)));
+  return preset?.viewpoint ?? viewpoints[roomId];
+}
+
+const livingRoom = rooms.find(room => room.id === 'living');
+const kitchenRoom = rooms.find(room => room.id === 'kitchen');
+
+// 조리대에 붙인 식탁의 거실 쪽 의자도 식당에 속한다. 의자를 떼어 옮기면 새 방의 가구가 된다.
+export function furnitureRoom(item, items) {
+  const room = rooms.find(space => pointInBoundary(item.x / 1000, item.z / 1000, space.boundary));
+  if (room !== livingRoom || item.type !== 'chair') return room;
+  const chair = toFootprint(item);
+  const atKitchenTable = items.some(table => table.productId === stenared.productId &&
+    pointInBoundary(table.x / 1000, table.z / 1000, kitchenRoom.boundary) &&
+    overlaps(chair, toFootprint({ ...table, width: table.width + 200, depth: table.depth + 200 })));
+  return atKitchenTable ? kitchenRoom : room;
+}
+
+export function presetFurniture(preset) {
+  return preset.items.map(([id, productId, x, z, rotation]) => createItem(id, productId, x, z, rotation));
+}
+
+// 거실 안에 놓인 가구만 프리셋으로 바꾸고 다른 방의 배치는 그대로 둔다.
+export function applyPreset(items, key) {
+  const preset = presets[key];
+  const room = rooms.find(({ id }) => id === preset.room) ?? livingRoom;
+  const kept = items.filter(item => furnitureRoom(item, items) !== room);
+  return [...kept, ...presetFurniture(preset).map(item => ({ ...item, id: `${item.id}-${crypto.randomUUID().slice(0, 8)}` }))];
+}
 
 export const fixedFixtures = [
   ...refrigeratorCabinet.endPanels, refrigeratorCabinet.storage, refrigeratorCabinet.backPanel,
-  ...kitchenWorktop.sections,
+  ...kitchenBaseSections,
 ];
 
 const asFootprint = ([x1, z1, x2, z2]) => ({ x: (x1 + x2) / 2, z: (z1 + z2) / 2, width: x2 - x1, depth: z2 - z1, angle: 0 });
+const vanityCounter = asFootprint(powderVanity.counter);
+const vanitySupport = {
+  id: 'powder-vanity', name: '화장대', type: 'desk', rotation: 0,
+  x: Math.round(vanityCounter.x * 1000), z: Math.round(vanityCounter.z * 1000),
+  width: Math.round(vanityCounter.width * 1000), depth: Math.round(vanityCounter.depth * 1000),
+  height: Math.round((powderVanity.top - floorSurfaceHeight()) * 1000),
+};
 const toFootprint = ({ x, z, width, depth, rotation }) =>
   ({ x: x / 1000, z: z / 1000, width: width / 1000, depth: depth / 1000, angle: rotation * Math.PI / 180 });
 const architecture = [...perimeterWalls, ...interiorWalls, ...facadeOpenings.map(([rect]) => rect)].map(asFootprint);
@@ -83,18 +173,33 @@ const bathFixtures = Object.values(bathrooms).flatMap((bath) => {
   }];
 });
 const fixedObstacles = [
-  ...fixedFixtures.map(rect => ({ ...asFootprint(rect), top: kitchenWorktop.sections.includes(rect) ? 910 : Infinity })), ...bathFixtures,
-  asFootprint([...bathServiceBoundary[0], ...bathServiceBoundary[2]]), asFootprint(balconyDoor),
+  asFootprint(shoeCabinet.rect),
+  { ...vanityCounter, top: powderVanity.top * 1000 },
+  { ...asFootprint(powderVanity.shelves), bottom: powderVanity.top * 1000, top: powderVanity.upperTop * 1000 },
+  { ...asFootprint(powderVanity.mirror), bottom: powderVanity.mirrorBottom * 1000, top: powderVanity.upperTop * 1000 },
+  ...fixedFixtures.map(rect => ({ ...asFootprint(rect), top: kitchenBaseSections.includes(rect) ? 910 : Infinity })),
+  { ...asFootprint(dishwasherBay.opening), bottom: dishwasherBay.openingTop * 1000, top: 910 }, ...bathFixtures,
+  asFootprint([...bathServiceBoundary[0], ...bathServiceBoundary[2]]),
 ];
+const [balconyLeft, balconyFront, balconyRight, balconyBack] = balconyDoor;
+const [fixedBalconyPanel, slidingBalconyPanel] = balconyDoorPanels;
 const cabinetOpening = asFootprint(fridgeBayRect);
-const doorTop = door => door.bathroom ? 2200 : door.entrance ? 2180 : 2100;
+const doorTop = door => Math.round(doorOpeningHeight(door) * 1000);
 const thresholdObstacles = doors.map(door => ({ ...asFootprint(door.rect), top: doorTop(door) }));
-const leafObstacles = doors.map((door) => {
-  const { x, z, width, depth, openAngle: angle } = doorLeaf(door);
-  return { x: x + Math.cos(angle) * width / 2, z: z + Math.sin(angle) * width / 2, width, depth, angle, top: doorTop(door) };
-});
+const leafObstacles = doors.flatMap(door => doorLeaves(door).map(leaf => ({
+  ...doorFootprint(leaf, leaf.openAngle), top: doorTop(door),
+})));
 const doorObstacles = [...thresholdObstacles, ...leafObstacles];
-const walkingObstacles = [...architecture, ...fixedObstacles, ...leafObstacles];
+const shelfParts = storageLayouts.flatMap(rack => rack.parts);
+const shelfRuns = storageLayouts.flatMap(rack => rack.runs);
+const placementObstacles = [...fixedObstacles, asFootprint(balconyDoor), ...shelfParts.map(({ rect, bottom, top }) =>
+  ({ ...asFootprint(rect), bottom: bottom * 1000, top: top * 1000 }))];
+const walkingObstacles = [...architecture, ...fixedObstacles, ...shelfRuns.map(({ rect }) => asFootprint(rect)),
+  asFootprint([balconyLeft, balconyFront, balconyLeft + balconyDoorFrameWidth, balconyBack]),
+  asFootprint([balconyRight - balconyDoorFrameWidth, balconyFront, balconyRight, balconyBack]),
+  balconyPanelFootprint(fixedBalconyPanel),
+];
+const defaultDoorFootprints = [...leafObstacles, balconyPanelFootprint(slidingBalconyPanel)];
 
 function corners({ x, z, width, depth, angle }) {
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -125,6 +230,7 @@ function overlaps(a, b) {
     Math.abs(dx * Math.cos(angle) + dz * Math.sin(angle)) < radius(a, angle) + radius(b, angle) - .0001);
 }
 
+const floorCovering = item => item.type === 'rug';
 const supportTypes = new Set(['table', 'desk', 'console', 'shelf', 'drawers', 'custom']);
 const ceilingMm = Math.round(interiorCeilingHeight * 1000);
 const radians = degrees => degrees * Math.PI / 180;
@@ -139,11 +245,12 @@ function rotatePoint(x, z, angle) {
   return [x * Math.cos(a) - z * Math.sin(a), x * Math.sin(a) + z * Math.cos(a)];
 }
 
+// 상판 위에 놓이는 물건의 바닥면. 원형 받침이 없으면(스피커·액자) 외형 전체가 바닥면이다.
 function lampFoot(item, product) {
   const [w, d] = product.size;
   const [dx, dz] = rotatePoint((product.baseOffsetX ?? 0) * item.width / w, 0, item.rotation);
-  return { x: item.x + dx, z: item.z + dz, width: product.baseDiameter * item.width / w,
-    depth: product.baseDiameter * item.depth / d, rotation: item.rotation };
+  const [bw, bd] = product.baseDiameter ? [product.baseDiameter, product.baseDiameter] : [w, d];
+  return { x: item.x + dx, z: item.z + dz, width: bw * item.width / w, depth: bd * item.depth / d, rotation: item.rotation };
 }
 
 function onTop(foot, host) {
@@ -176,7 +283,7 @@ export function mountingOf(item, items) {
   let bottom = floorAt(item.x, item.z), support;
   if (product?.mount === 'surface') {
     const foot = lampFoot(item, product);
-    for (const host of items) {
+    for (const host of [...items, vanitySupport]) {
       if (!supportTypes.has(host.type) || !onTop(foot, host)) continue;
       const topRatio = productOf(host)?.model === 'gladom' ? .501 / .530 : 1;
       const top = floorAt(host.x, host.z) + host.height * topRatio;
@@ -206,7 +313,7 @@ export function patchFurniture(items, id, patch) {
 }
 
 export function planOrder(items) {
-  const layer = item => productOf(item)?.mount === 'ceiling' ? 2 : item.type === 'lamp' ? 1 : 0;
+  const layer = item => productOf(item)?.mount === 'ceiling' ? 2 : item.type === 'lamp' || productOf(item)?.mount === 'surface' ? 1 : floorCovering(item) ? -1 : 0;
   return [...items].sort((a, b) => layer(a) - layer(b));
 }
 
@@ -216,11 +323,12 @@ export function placementWarnings(item, items) {
   const warnings = [];
   if (!corners(footprint).every(([x, z]) => pointInBoundary(x, z, unitInteriorBoundary))) warnings.push('가구가 실내 경계를 벗어났어요.');
   if (architecture.some((wall) => overlaps(footprint, wall))) warnings.push('가구가 벽 또는 창호와 겹쳐요.');
-  if (fixedObstacles.some((fixture) => mount.bottom < (fixture.top ?? Infinity) && overlaps(footprint, fixture))) warnings.push('고정 가구, 욕실 기구 또는 창호와 겹쳐요.');
+  if (placementObstacles.some(fixture => mount.bottom < (fixture.top ?? Infinity) &&
+    mount.bottom + mount.height > (fixture.bottom ?? -Infinity) && overlaps(footprint, fixture))) warnings.push('고정 가구, 욕실 기구 또는 창호와 겹쳐요.');
   if (overlaps(footprint, cabinetOpening) && mount.bottom + mount.height - floorAt(item.x, item.z) > fridgeBaySize[2]) warnings.push('냉장고 자리 위 상부장과 겹쳐요.');
-  if (doorObstacles.some(opening => mount.bottom < opening.top && overlaps(footprint, opening))) warnings.push('가구가 출입구 또는 열린 문을 가려요.');
-  if (items.some(other => {
-    if (other.id === item.id || other.id === mount.support?.id || !overlaps(footprint, toFootprint(other))) return false;
+  if (!floorCovering(item) && doorObstacles.some(opening => mount.bottom < opening.top && overlaps(footprint, opening))) warnings.push('가구가 출입구 또는 열린 문을 가려요.');
+  if (!floorCovering(item) && items.some(other => {
+    if (other.id === item.id || floorCovering(other) || other.id === mount.support?.id || !overlaps(footprint, toFootprint(other))) return false;
     const otherMount = mountingOf(other, items);
     return otherMount.support?.id !== item.id && mount.bottom < otherMount.bottom + otherMount.height - .1 &&
       otherMount.bottom < mount.bottom + mount.height - .1;
@@ -239,7 +347,7 @@ export function addFurniture(productId, roomId, items, copy, selectedId) {
     : createItem(id, productId, Math.round(x * 1000), Math.round(z * 1000));
   const product = productOf(origin);
   if (!copy && product?.mount === 'surface') {
-    const hosts = items.filter(host => supportTypes.has(host.type) && pointInBoundary(host.x / 1000, host.z / 1000, room.boundary));
+    const hosts = [...items, vanitySupport].filter(host => supportTypes.has(host.type) && pointInBoundary(host.x / 1000, host.z / 1000, room.boundary));
     const rank = host => host.id === selectedId ? -1 : Math.hypot(host.x - origin.x, host.z - origin.z);
     for (const host of hosts.sort((a, b) => rank(a) - rank(b))) {
       for (const [u, v] of [[0, 0], [-.24, 0], [.24, 0], [0, -.24], [0, .24]]) {
@@ -249,9 +357,16 @@ export function addFurniture(productId, roomId, items, copy, selectedId) {
       }
     }
   }
-  if (!copy && origin.type === 'fridge' && roomId === 'kitchen') {
-    const atBay = { ...origin, ...fridgeBayPose(origin.depth) };
-    if (placementWarnings(atBay, items).length === 0) return atBay;
+  if (!copy) {
+    let pose;
+    if (origin.productId === stenared.productId && roomId === 'kitchen') pose = { x: diningTable.x, z: diningTable.z, rotation: 0 };
+    if (origin.type === 'dishwasher') pose = dishwasherBayPose(origin.depth);
+    if (origin.type === 'fridge' && roomId === 'kitchen') pose = fridgeBayPose(origin.depth, origin.productId === fridgeSetId);
+    if (origin.type === 'laundry' && roomId === 'utility') pose = utilityWasher.pose;
+    if (pose) {
+      const atBay = { ...origin, ...pose };
+      if (!placementWarnings(atBay, items).length) return atBay;
+    }
   }
   const offsets = [0, 250, -250, 500, -500, 750, -750, 1000, -1000, 1500, -1500, 2000, -2000];
   for (const dz of offsets) {
@@ -264,11 +379,18 @@ export function addFurniture(productId, roomId, items, copy, selectedId) {
   return origin;
 }
 
-export function canStandAt(x, z, items, headHeight = 1.74) {
-  const body = { x, z, width: .32, depth: .32, angle: 0 };
+const walkingBody = (x, z) => ({ x, z, width: .32, depth: .32, angle: 0 });
+
+export function doorBlocksWalker(footprint, x, z) {
+  return overlaps(walkingBody(x, z), footprint);
+}
+
+export function canStandAt(x, z, items, headHeight = 1.74, doorFootprints = defaultDoorFootprints) {
+  const body = walkingBody(x, z);
   return corners(body).every(([px, pz]) => pointInBoundary(px, pz, unitInteriorBoundary)) &&
     !walkingObstacles.some((obstacle) => overlaps(body, obstacle)) &&
-    !items.some((item) => overlaps(body, toFootprint(item)) && mountingOf(item, items).bottom < headHeight * 1000);
+    !doorFootprints.some((footprint) => overlaps(body, footprint)) &&
+    !items.some((item) => !floorCovering(item) && overlaps(body, toFootprint(item)) && mountingOf(item, items).bottom < headHeight * 1000);
 }
 
 export function itemContains(item, x, z) {
@@ -278,18 +400,63 @@ export function itemContains(item, x, z) {
   return Math.abs(dx * c + dz * s) <= box.width / 2 && Math.abs(-dx * s + dz * c) <= box.depth / 2;
 }
 
-const layoutKey = 'forest-plan.84b.studio.v1';
+const layoutKey = 'forest-plan.84b.studio.v3';
 
-export function loadLayout() {
-  const saved = localStorage.getItem(layoutKey);
-  if (saved === null) return exampleLayout;
-  const items = JSON.parse(saved);
+// 저장된 가구 목록이 편집기가 다룰 수 있는 형식인지 검사한다. 배치안 저장소도 같은 검사를 쓴다.
+export function validateItems(items) {
   if (!Array.isArray(items) || !items.every((item) => item && typeof item.id === 'string' &&
     typeof item.name === 'string' && Object.hasOwn(furnishingTypes, item.type) &&
     (item.type !== 'lamp' || ((item.lightOn === undefined || typeof item.lightOn === 'boolean') &&
       (item.drop === undefined || (Number.isInteger(item.drop) && item.drop > 0 && item.drop <= ceilingMm)))) &&
-    Object.entries(limits).every(([key, [min, max]]) => Number.isInteger(item[key]) && item[key] >= min && item[key] <= max))) {
+    Object.keys(limits).every(key => {
+      const [min, max] = itemRange(item.type, key);
+      return Number.isInteger(item[key]) && item[key] >= min && item[key] <= max;
+    }))) {
     throw new Error('배치 파일의 형식이 올바르지 않습니다.');
+  }
+  return items;
+}
+
+const formerDiningPlaces = [
+  [diningChairs[0], 5070, 8950, 0], [diningChairs[1], 5070, 10290, 180],
+  [diningChairs[2], 5750, 8950, 0], [diningChairs[3], 5750, 10290, 180], [diningPendant, 5410, 9620, 0],
+];
+
+export function restoreSavedItems(value) {
+  const items = validateItems(value);
+  const old = items.find(item => item.id === diningTable.id && item.type === 'table' && item.productId === '803.657.17');
+  if (!old) return items;
+  const name = old.name === productOf(old).name ? diningTable.name : old.name;
+  // 상판 위 소품은 따라가고, 예전 자리에 있던 의자·펜던트만 식탁 주위로 옮긴다.
+  return patchFurniture(items, old.id, { ...diningTable, name }).map(item => {
+    const place = formerDiningPlaces.find(([next, x, z]) =>
+      item.id === next.id && item.productId === next.productId && item.x === x && item.z === z);
+    if (!place) return item;
+    const [next, , , oldRotation] = place;
+    return { ...item, x: next.x, z: next.z, rotation: (item.rotation + next.rotation - oldRotation + 360) % 360 };
+  });
+}
+
+export function loadLayout() {
+  const current = localStorage.getItem(layoutKey);
+  const v2 = current === null ? localStorage.getItem('forest-plan.84b.studio.v2') : null;
+  const saved = current ?? v2 ?? localStorage.getItem('forest-plan.84b.studio.v1');
+  if (saved === null) return exampleLayout;
+  const items = restoreSavedItems(JSON.parse(saved));
+  if (current !== null) return items;
+  const withAvailableId = item => ({ ...item, id: items.some(other => other.id === item.id) ? crypto.randomUUID() : item.id });
+  const laundry = items.filter(item => item.type === 'laundry');
+  const addWasher = items.length > 0 && laundry.length === 0;
+  if (v2 === null && !items.some(item => productOf(item) && item.productId === dishwasherBay.productId)) {
+    items.push(withAvailableId(defaultDishwasher));
+  }
+  if (addWasher) {
+    const washer = withAvailableId(defaultWasher);
+    if (!placementWarnings(washer, items).length) items.push(washer);
+  } else if (laundry.length === 1 && laundry[0].productId === 'WH90F2522AAHS') {
+    const [washer] = laundry;
+    washer.productId = utilityWasher.productId;
+    if (washer.name === '비스포크 AI 원바디 25/22kg') washer.name = defaultWasher.name;
   }
   return items;
 }

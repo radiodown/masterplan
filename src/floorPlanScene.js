@@ -1,15 +1,23 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { balconyDoor, bathrooms, bathServiceBoundary, doorLeaf, doors, exampleRefrigerator, exclusiveAreaBoundary, facadeOpenings, floorSurfaceHeight, interiorCeilingHeight, interiorWalls, outline, perimeterWalls, refrigeratorCabinet, roomName, rooms, structure, unitInteriorBoundary } from './floorPlan84b.js';
+import { balconyDoorFrameWidth, balconyDoorOpening, balconyDoorPanels, balconyPanelFootprint, bathrooms, bathServiceBoundary, dishwasherBay, dishwasherBayPose, doorFootprint, doorLeaves, doorOpeningHeight, doors, exclusiveAreaBoundary, facadeOpenings, floorSurfaceHeight, fridgeBayPose, interiorCeilingHeight, interiorWalls, outline, perimeterWalls, refrigeratorCabinet, roomName, rooms, shoeCabinet, storageLayouts, structure, unitInteriorBoundary, utilityWasher } from './floorPlan84b.js';
 import { makeBathroomFixtures } from './bathroomScene.js';
 import { makeKitchen } from './kitchenScene.js';
+import { makePowderVanity } from './powderVanity.js';
+import { makeStorageShelves } from './dressingRoom.js';
+import { makeFurnitureModels } from './studio/furnitureModels.js';
+import { makeFurniture } from './studio/furnitureScene.js';
+import { modelPatch } from './studio/productCatalog.js';
+import { fridgeSetId } from './studio/bespokeColumns.js';
 import { attachViewportMovement, panOrbit } from './viewportMovement.js';
 import { roomFinishes } from './finishSchedule84b.js';
 import { makeInteriorFinishes, floorOcclusionUVs } from './interiorFinishes.js';
 import { makeWallCladding } from './wallFinishes.js';
 import { lightInterior } from './interiorLighting.js';
+import lighting84b from './interiorLighting84b.json' with { type: 'json' };
 import { instanceBuildingMeshes } from './buildingInstances.js';
 import { createFrameRequest } from './renderFrame.js';
+import { loadDoorOpen, saveDoorOpen, watchDoorStorage } from './doorStorage.js';
 
 const wallTop = 0x696860;
 const planCenter = new THREE.Vector3(5.19, .42, 7.69);
@@ -63,8 +71,8 @@ function makeAreaReview() {
 }
 
 export function makeBuilding(model, {
-  openFridgeBay = false, basicKitchen = new URLSearchParams(globalThis.location?.search).get('finish') === 'basic',
-  anisotropy = 4, onFinishLoad = () => {},
+  openFridgeBay = false, openDishwasherBay = false, includeUtilityWasher = true, basicKitchen = new URLSearchParams(globalThis.location?.search).get('finish') === 'basic',
+  anisotropy = 4, onFinishLoad = () => {}, onDoorStateChange = () => {},
 } = {}) {
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
   const library = makeInteriorFinishes(anisotropy, onFinishLoad);
@@ -85,10 +93,15 @@ export function makeBuilding(model, {
     trim: material(0xb5b5af, { metalness: .48, roughness: .36 }),
   };
   const parts = [];
+  const doorGroups = new Map(), movingDoors = new Map(), doorFootprints = [];
+  let lastDoorFrame = 0;
   const geometries = [];
   const ceiling = new THREE.Group();
   ceiling.visible = false;
-  model.add(ceiling);
+  const storageDoors = [], shoeUnit = new THREE.Group();
+  shoeUnit.name = '현관 신발장';
+  shoeUnit.userData.roomId = 'entry';
+  model.add(ceiling, shoeUnit);
 
   function cover(boundary, height, surface, { overhead = false, origin = [0, 0] } = {}) {
     const shape = overhead ? new THREE.Shape(boundary.map(([x, z]) => new THREE.Vector2(x, z))) : floorShape(boundary);
@@ -108,7 +121,7 @@ export function makeBuilding(model, {
     geometries.push(geometry);
   }
 
-  function block(rect, bottom, topHeight, finish, { rotation = 0, cut = true, fixtureWall } = {}) {
+  function block(rect, bottom, topHeight, finish, { rotation = 0, cut = true, fixtureWall, parent = model } = {}) {
     const [x1, z1, x2, z2] = rect;
     const mesh = new THREE.Mesh(boxGeometry, surfaces[finish]);
     mesh.position.set((x1 + x2) / 2, (bottom + topHeight) / 2, (z1 + z2) / 2);
@@ -116,7 +129,8 @@ export function makeBuilding(model, {
     mesh.rotation.y = rotation;
     mesh.castShadow = mesh.receiveShadow = finish !== 'glass';
     if (finish === 'concrete' || finish === 'partition') cladding.addWall(rect, bottom, topHeight);
-    model.add(mesh);
+    if (parent.userData.roomId) mesh.userData.roomId = parent.userData.roomId;
+    parent.add(mesh);
     if (cut) parts.push({ mesh, bottom, topHeight, fixtureWall });
   }
 
@@ -164,25 +178,153 @@ export function makeBuilding(model, {
     }
   }
 
+  function registerDoor(id, defaultOpen) {
+    const target = Number(loadDoorOpen(id, defaultOpen));
+    const door = { id, defaultOpen, progress: target, target, panels: [] };
+    movingDoors.set(id, door);
+    return door;
+  }
+
+  function addDoorPanel(door, footprintAt, applyPose) {
+    const footprint = footprintAt(door.progress);
+    doorFootprints.push(footprint);
+    door.panels.push({ footprint, footprintAt, applyPose });
+    applyPose(footprint);
+  }
+
   function addDoor(door) {
     const { rect, entrance, bathroom } = door;
     const [x1, z1, x2, z2] = rect;
-    const { alongX, frameWidth, x, z, openAngle: angle, width, depth } = doorLeaf(door);
-    const bath = bathrooms[bathroom];
-    const upper = bath ? 2.2 : entrance ? 2.18 : 2.1;
-    const finish = entrance ? 'entrance' : 'door';
-    opening(rect, 0, upper, entrance ? 'concrete' : 'partition');
-    block(alongX ? [x1, z1, x1 + frameWidth, z2] : [x1, z1, x2, z1 + frameWidth], 0, upper, finish);
-    block(alongX ? [x2 - frameWidth, z1, x2, z2] : [x1, z2 - frameWidth, x2, z2], 0, upper, finish);
-    const cx = x + Math.cos(angle) * width / 2;
-    const cz = z + Math.sin(angle) * width / 2;
-    block([cx - width / 2, cz - depth / 2, cx + width / 2, cz + depth / 2], .025, upper - .04, finish, { rotation: -angle });
-    if (bath) {
-      const latch = x + Math.cos(angle) * (width - .12);
-      const tip = latch - Math.cos(angle) * .145;
-      block([latch - .017, cz - .064, latch + .017, cz - .021], .975, 1.005, 'trim');
-      block([Math.min(latch, tip) - .009, cz - .07, Math.max(latch, tip) + .009, cz - .052], .979, 1, 'trim');
+    const leaves = doorLeaves(door);
+    const { alongX, frameWidth } = leaves[0];
+    const upper = doorOpeningHeight(door);
+    let parent = model;
+    if (door.roomId) {
+      parent = new THREE.Group();
+      parent.name = door.name;
+      parent.userData.roomId = door.roomId;
+      storageDoors.push(parent);
+      model.add(parent);
     }
+    const finish = door.paired ? 'tallCabinet' : entrance ? 'entrance' : 'door';
+    opening(rect, 0, upper, entrance ? 'concrete' : 'partition');
+    block(alongX ? [x1, z1, x1 + frameWidth, z2] : [x1, z1, x2, z1 + frameWidth], 0, upper, finish, { parent });
+    block(alongX ? [x2 - frameWidth, z1, x2, z2] : [x1, z2 - frameWidth, x2, z2], 0, upper, finish, { parent });
+    const swing = registerDoor(door.id, true);
+    for (const leaf of leaves) {
+      const { x, z, openAngle, width, depth } = leaf;
+      const pivot = new THREE.Group();
+      if (door.roomId ?? bathroom) pivot.userData.roomId = door.roomId ?? bathroom;
+      pivot.position.set(x, 0, z);
+      parent.add(pivot);
+      block([0, -depth / 2, width, depth / 2], .025, upper - .04, finish, { parent: pivot });
+      if (!door.paired) {
+        const latch = width - .10;
+        for (const side of [-1, 1]) {
+          const face = side * depth / 2;
+          const handle = face + side * .035;
+          block([latch - .014, Math.min(face, handle), latch + .014, Math.max(face, handle)], .975, 1.005, 'trim', { parent: pivot });
+          block([latch - .10, handle - .008, latch + .014, handle + .008], .98, 1, 'trim', { parent: pivot });
+        }
+      }
+      addDoorPanel(swing, progress => doorFootprint(leaf, THREE.MathUtils.lerp(leaf.closedAngle, openAngle, progress)),
+        pose => { pivot.rotation.y = -pose.angle; });
+      doorGroups.set(pivot, swing);
+    }
+  }
+
+  function addBalconyDoor() {
+    const [[left, front, right, back], bottom, top] = balconyDoorOpening;
+    const frame = balconyDoorFrameWidth;
+    const track = (front + back) / 2;
+    const railFront = track - .055, railBack = track + .055;
+    const base = bottom + .018, head = top - .035;
+    const placeFrame = (rect, low, high) => block(rect, low, high, 'frame', { cut: false });
+    opening([left, front, right, back], bottom, top, 'partition');
+    placeFrame([left, railFront, right, railBack], bottom, base);
+    placeFrame([left, railFront, right, railBack], head, top);
+    placeFrame([left, railFront, left + frame, railBack], base, head);
+    placeFrame([right - frame, railFront, right, railBack], base, head);
+
+    const slider = registerDoor('balcony', false);
+    for (const panel of balconyDoorPanels) {
+      const group = new THREE.Group();
+      group.position.set(panel.x, 0, panel.z);
+      model.add(group);
+      doorGroups.set(group, slider);
+      const edge = panel.width / 2, halfDepth = panel.depth / 2, stile = .037;
+      const place = (rect, low, high, finish = 'frame') => block(rect, low, high, finish, { parent: group, cut: false });
+      place([-edge, -halfDepth, edge, halfDepth], base, base + stile);
+      place([-edge, -halfDepth, edge, halfDepth], head - stile, head);
+      place([-edge, -halfDepth, -edge + stile, halfDepth], base + stile, head - stile);
+      place([edge - stile, -halfDepth, edge, halfDepth], base + stile, head - stile);
+      place([-edge + stile, -.005, edge - stile, .005], base + stile, head - stile, 'glass');
+      if (panel.x === panel.openX) continue;
+
+      for (const z of [-halfDepth, halfDepth]) {
+        place([-edge + .01, z - .004, -edge + .026, z + .004], .94, 1.09, 'gasket');
+      }
+      addDoorPanel(slider, progress => balconyPanelFootprint(panel, progress),
+        pose => { group.position.x = pose.x; });
+    }
+  }
+
+  function toggleDoor(mesh) {
+    for (let node = mesh; node && node !== model; node = node.parent) {
+      const door = doorGroups.get(node);
+      if (door) {
+        door.target = 1 - door.target;
+        lastDoorFrame = performance.now();
+        saveDoorOpen(door.id, door.target === 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function advanceDoors(time, blocksMotion) {
+    const delta = THREE.MathUtils.clamp((time - lastDoorFrame) / 1000, .001, .12) / .32;
+    lastDoorFrame = time;
+    let moved = false;
+    for (const door of movingDoors.values()) {
+      if (door.progress === door.target) continue;
+      const start = door.progress;
+      const end = start < door.target ? Math.min(start + delta, door.target) : Math.max(start - delta, door.target);
+      const steps = blocksMotion ? Math.ceil(Math.abs(end - start) * 16) : 1;
+      let footprints;
+      for (let step = 1; step <= steps; step++) {
+        const progress = step === steps ? end : THREE.MathUtils.lerp(start, end, step / steps);
+        const next = door.panels.map(panel => panel.footprintAt(progress));
+        if (blocksMotion && next.some(blocksMotion)) break;
+        door.progress = progress;
+        footprints = next;
+      }
+      if (!footprints) continue;
+      for (const [index, { footprint, applyPose }] of door.panels.entries()) {
+        Object.assign(footprint, footprints[index]);
+        applyPose(footprint);
+      }
+      moved = true;
+    }
+    return moved;
+  }
+
+  function addShoeCabinet() {
+    const { rect: [left, back, right, front], panels, bottom, top } = shoeCabinet;
+    const place = (rect, low, high, finish = 'tallCabinet') => block(rect, low, high, finish, { parent: shoeUnit });
+    place([left, back, right, front - .055], floorSurfaceHeight({ surface: 'entry' }), bottom, 'cabinetBacking');
+    place([left, back, right, front - .024], bottom, top);
+    place([left, front - .024, right, front - .019], bottom, top, 'cabinetBacking');
+    place([left, front - .019, panels[0][0] - .002, front], bottom, top);
+    place([panels.at(-1)[2] + .002, front - .019, right, front], bottom, top);
+    place([left, back, right, front - .002], top, interiorCeilingHeight);
+    for (const [i, panel] of panels.entries()) {
+      place(panel, bottom, top);
+      const next = panels[i + 1];
+      if (next) place([panel[2], front - .019, next[0], front - .006], bottom, top, 'gasket');
+    }
+    const markX = panels.at(-1)[0] + .045;
+    place([markX, front, markX + .093, front + .004], 1.56, 1.58, 'gasket');
   }
 
   const slabGeometry = new THREE.ExtrudeGeometry(floorShape(outline), { depth: structure.slab, bevelEnabled: false });
@@ -192,7 +334,7 @@ export function makeBuilding(model, {
   slab.position.y = -structure.slab;
   model.add(slab);
 
-  const bathFixtures = makeBathroomFixtures(boxGeometry, finishes);
+  const bathFixtures = makeBathroomFixtures(boxGeometry, finishes, library.loader);
   cover(unitInteriorBoundary, floorSurfaceHeight(), finishes.plank);
   cover(outline, interiorCeilingHeight, finishes.ceilingPaper, { overhead: true });
   for (const room of rooms) {
@@ -218,8 +360,7 @@ export function makeBuilding(model, {
     glazing(rect, sill, upper, kind);
   }
   for (const door of doors) addDoor(door);
-  opening(balconyDoor, .025, 2.13, 'partition');
-  glazing(balconyDoor, .025, 2.13);
+  addBalconyDoor();
   cladding.build();
 
   const { endPanels, storage, backPanel, opening: fridgeOpening, openingHeight, height: cabinetHeight } = refrigeratorCabinet;
@@ -240,29 +381,46 @@ export function makeBuilding(model, {
   for (const [x1, x2] of [[left + .004, middle - .003], [middle + .003, right - .004]]) {
     block([x1, front - .018, x2, front], .048, cabinetHeight - .008, 'tallCabinet', fullCabinet);
   }
-  if (!openFridgeBay) {
-    const { x, z, width, depth, height } = exampleRefrigerator;
-    const leftEdge = x - width / 2, rightEdge = x + width / 2;
-    const frontEdge = z + depth / 2, doorBack = frontEdge - .06;
-    block([leftEdge, z - depth / 2, rightEdge, doorBack], .02, height + .02, 'frame', fullCabinet);
-    for (const [x1, x2] of [[leftEdge + .004, x - .003], [x + .003, rightEdge - .004]]) {
-      block([x1, doorBack, x2, frontEdge], .03, .02 + height * .42, 'trim', fullCabinet);
-      block([x1, doorBack, x2, frontEdge], .026 + height * .42, .02 + height, 'trim', fullCabinet);
-    }
-  }
-
   const kitchen = makeKitchen(boxGeometry, basicKitchen
     ? { ...finishes, upperCabinet: finishes.cabinetPet, worktop: finishes.basicWorktop }
     : finishes);
-  model.add(bathFixtures.group, kitchen.group);
+  let applianceModels;
+  function installAppliance(item, { x, z, rotation }, room) {
+    applianceModels ??= makeFurnitureModels();
+    const appliance = applianceModels.create(item);
+    appliance.name = item.productId;
+    appliance.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
+    appliance.position.set(x / 1000, floorSurfaceHeight(room), z / 1000);
+    appliance.rotation.y = -THREE.MathUtils.degToRad(rotation);
+    model.add(appliance);
+  }
+  if (!openDishwasherBay) {
+    const item = modelPatch(dishwasherBay.productId);
+    installAppliance(item, dishwasherBayPose(item.depth));
+  }
+  if (!openFridgeBay) {
+    const item = modelPatch(fridgeSetId);
+    installAppliance(item, fridgeBayPose(item.depth, true));
+  }
+  if (includeUtilityWasher) {
+    installAppliance(modelPatch(utilityWasher.productId), utilityWasher.pose, rooms.find(room => room.id === 'utility'));
+  }
+  const vanity = makePowderVanity(boxGeometry, finishes, library.loader);
+  const racks = storageLayouts.map(layout => {
+    const room = rooms.find(room => room.id === layout.id);
+    return makeStorageShelves(boxGeometry, finishes.trim, layout, roomName(room) + ' 시스템 선반');
+  });
+  const rackGroups = racks.map(rack => rack.group);
+  addShoeCabinet();
+  model.add(bathFixtures.group, kitchen.group, vanity.group, ...rackGroups);
 
   // 13쪽 기본 거실등은 두 장, 침실등은 한 장의 확산판입니다.
   const lampFrame = material(0xe7e5df, { roughness: .44 });
-  const diffuser = new THREE.MeshBasicMaterial({ color: 0xfffaf1, toneMapped: false });
+  const diffuser = new THREE.MeshBasicMaterial({ color: lighting84b.colors.diffuser, toneMapped: false });
   const downlight = new THREE.CylinderGeometry(.084, .084, .013, 32);
   geometries.push(downlight);
   for (const [x, z, width, depth] of [[5.78, 12.80, .68, .44], [6.57, 12.80, .68, .44],
-    [1.93, 12.10, .55, .55], [6.53, 4.74, .55, .55], [5.96, 1.70, .55, .55]]) {
+    [1.93, 12.10, .55, .55], [6.53, 4.74, .55, .55], [5.96, 1.70, .55, .55], [2.96, 5.65, .32, .32]]) {
     for (const [surface, inset, drop] of [[lampFrame, 0, .028], [diffuser, .025, .033]]) {
       const panel = new THREE.Mesh(boxGeometry, surface);
       panel.scale.set(width - inset, drop, depth - inset);
@@ -270,20 +428,47 @@ export function makeBuilding(model, {
       ceiling.add(panel);
     }
   }
-  for (const [x, z] of [[4.47, 4.5], [4.47, 6.6], [4.47, 8.15], [6.05, 9.12], [8.05, 9.12], [9.48, 9.12]]) {
+  for (const [x, z] of [[4.47, 4.5], [4.47, 6.6], [4.47, 8.15], ...lighting84b.kitchenDownlights]) {
     const spot = new THREE.Mesh(downlight, diffuser);
     spot.position.set(x, interiorCeilingHeight - .009, z);
     ceiling.add(spot);
   }
+  // 마감표 14쪽 드레스룸 ICD-R-2115와 팬트리 ICD-R-2117.
+  for (const room of storageLayouts) {
+    const lens = room.id.startsWith('pantry') ? .62 : .79;
+    const [lampX, lampZ] = room.center;
+    for (const [surface, scale, drop] of [[lampFrame, 1, .0065], [diffuser, lens, .010]]) {
+      const disc = new THREE.Mesh(downlight, surface);
+      disc.scale.set(scale, 1, scale);
+      disc.position.set(lampX, interiorCeilingHeight - drop, lampZ);
+      ceiling.add(disc);
+    }
+  }
 
-  const bathroomBounds = bathFixtures.group.children.map(room => new THREE.Box3().setFromObject(room));
+  const fixtureBounds = [...bathFixtures.group.children, vanity.group, ...rackGroups, shoeUnit, ...storageDoors].map(room => new THREE.Box3().setFromObject(room));
   const instances = instanceBuildingMeshes(model, new Set(parts.map(part => part.mesh)));
+  const unwatchDoors = watchDoorStorage(changedId => {
+    let changed = false;
+    for (const door of movingDoors.values()) {
+      if (changedId !== undefined && changedId !== door.id) continue;
+      const target = Number(loadDoorOpen(door.id, door.defaultOpen));
+      if (target === door.target) continue;
+      door.target = target;
+      changed = true;
+    }
+    if (changed) {
+      lastDoorFrame = performance.now();
+      onDoorStateChange();
+    }
+  });
   return {
-    bathroomBounds,
+    fixtureBounds, doorFootprints, toggleDoor, advanceDoors,
     setWalkPosition: bathFixtures.setWalkPosition,
     setHeight(full, { indoors = false, focus, planView = false } = {}) {
       ceiling.visible = indoors;
       kitchen.uppers.visible = !planView || full;
+      vanity.upper.visible = !planView || full;
+      for (const rack of racks) rack.upper.visible = !planView || full;
       cladding.setHeight(full);
       bathFixtures.setView(full, indoors, focus);
       for (const { mesh, bottom, topHeight, fixtureWall } of parts) {
@@ -298,8 +483,12 @@ export function makeBuilding(model, {
       instances.updateHeight();
     },
     dispose() {
+      unwatchDoors();
       instances.dispose();
+      applianceModels?.dispose();
       kitchen.dispose();
+      vanity.dispose();
+      for (const rack of racks) rack.dispose();
       bathFixtures.dispose();
       cladding.dispose();
       boxGeometry.dispose();
@@ -328,7 +517,10 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   const model = new THREE.Group();
   scene.add(model);
   const lighting = lightInterior(scene, renderer);
-  const building = makeBuilding(model, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender });
+  const building = makeBuilding(model, { openFridgeBay: true, openDishwasherBay: true, includeUtilityWasher: false,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender, onDoorStateChange: requestRender });
+  const furniture = makeFurniture(renderer);
+  model.add(furniture.group);
   const areaReview = makeAreaReview();
   scene.add(areaReview.group);
   const roomNames = new Map(rooms.map((room) => [room.id, roomName(room)]));
@@ -360,8 +552,13 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   let needsRender = false;
   const frame = createFrameRequest(time => {
     movement.advance(time);
+    if (building.advanceDoors(time)) {
+      lighting.updateShadows();
+      requestRender();
+    }
     if (needsRender) {
       needsRender = false;
+      furniture.lightView(camera.position);
       renderer.render(scene, camera);
       positionRuler();
     }
@@ -392,11 +589,15 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     requestRender();
   }
 
-  function updateWalls() {
-    building.setHeight(fullHeight, { focus: mode === 'orbit' ? focusedBathroom : undefined, planView: mode === 'plan' });
+  function updatePickable() {
     pickable.length = 0;
     model.traverseVisible(part => { if (part.isMesh) pickable.push(part); });
     lighting.updateShadows();
+  }
+
+  function updateWalls() {
+    building.setHeight(fullHeight, { focus: mode === 'orbit' ? focusedBathroom : undefined, planView: mode === 'plan' });
+    updatePickable();
   }
 
   function setView(nextMode, bathroomId) {
@@ -473,7 +674,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
 
   function roomAt(x, y, bounds) {
     if (!setPickRay(x, y, bounds.width, bounds.height)) return '';
-    if (mode === 'orbit' && building.bathroomBounds.some(box => raycaster.ray.intersectsBox(box))) {
+    if (mode === 'orbit' && building.fixtureBounds.some(box => raycaster.ray.intersectsBox(box))) {
       const fixtureRoom = hitModel()?.object.userData.roomId;
       if (fixtureRoom) return fixtureRoom;
     }
@@ -591,6 +792,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
     if (rulerEnabled) pickRuler(x, y, bounds.width, bounds.height);
+    else if (setPickRay(x, y, bounds.width, bounds.height) && building.toggleDoor(hitModel()?.object)) requestRender();
     else onPickRoom(roomAt(x, y, bounds));
   }
 
@@ -608,12 +810,20 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   observer.observe(viewport);
 
   return {
+    setItems(items) {
+      furniture.update(items);
+      updatePickable();
+      requestRender();
+    },
     setView(nextMode) { setView(nextMode, focusedBathroom); },
     resetView() { setView(mode); },
     focusBathroom(id) { if (bathrooms[id]) setView(mode, id); },
     zoom, move, highlightRoom,
     setRulerEnabled, clearRuler,
     pickRulerAtCenter() { if (rulerEnabled) pickRuler(width / 2, height / 2, width, height); },
+    toggleDoorAtCenter() {
+      if (setPickRay(width / 2, height / 2, width, height) && building.toggleDoor(hitModel()?.object)) requestRender();
+    },
     setFullHeight(full) { fullHeight = full; updateWalls(); requestRender(); },
     setAreaReview(visible) { areaReview.group.visible = visible; requestRender(); },
     dispose() {
@@ -632,6 +842,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
       for (const surface of roomSurfaces) surface.geometry.dispose();
       highlight.dispose();
       areaReview.dispose();
+      furniture.dispose();
       building.dispose();
       lighting.dispose();
       renderer.dispose();

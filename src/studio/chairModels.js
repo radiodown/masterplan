@@ -43,9 +43,9 @@ function bentwood(points, width, thickness) {
     .rotateY(Math.PI / 2).translate(-width / 2, 0, 0);
 }
 
-function poang(part, get, color) {
-  const birch = get('#d6b98c', 'wood'), ply = get('#b59469', 'wood');
-  const cloth = get(color, 'fabric'), cord = get('#ae9e87', 'fabric');
+function poang(part, get, color, frame = '#d6b98c', finish = 'fabric') {
+  const birch = get(frame, 'wood'), ply = get(new THREE.Color(frame).multiplyScalar(.84).getHex(), 'wood');
+  const cloth = get(color, finish), cord = get(finish === 'fabric' ? '#ae9e87' : new THREE.Color(color).multiplyScalar(.78).getHex(), finish);
   const runner = [[-.355, .019], [-.17, .018], [.19, .018], [.297, .039],
     [.326, .098], [.337, .425], [.33, .533], [.295, .577], [.215, .588], [-.19, .593]];
   const seatFrame = [[.299, .382], [.18, .36], [-.13, .305], [-.191, .341],
@@ -66,7 +66,21 @@ function poang(part, get, color) {
   }
 }
 
-export function chair(part, { get, color, model }) {
-  if (model === 'poang') poang(part, get, color);
+// 라운지 체어 앞에 두는 가죽 발받침. 낮은 원목 다리 위에 쿠션 하나를 얹는다.
+function ottoman(part, get, color, frame, finish) {
+  const wood = get(frame, 'wood'), skin = get(color, finish);
+  const seam = get(new THREE.Color(color).multiplyScalar(.78).getHex(), finish);
+  const w = .56, d = .45;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    part.leg(wood, [sx * (w / 2 - .045), 0, sz * (d / 2 - .045)], [sx * (w / 2 - .07), .2, sz * (d / 2 - .07)], .011, .016);
+  }
+  part.box(wood, 0, .215, 0, w - .02, .04, d - .02, .008);
+  part.put(skin, cushion(w, .19, d), 0, .235 + .19 * .5, 0);
+  part.put(seam, piping(w * .984, d * .984, Math.min(w, d) * .105, .0028), 0, .235 + .19 * .86, 0);
+}
+
+export function chair(part, { get, color, model, frame, bodyFinish = 'fabric' }) {
+  if (model === 'poang') poang(part, get, color, frame, bodyFinish);
+  else if (model === 'ottoman') ottoman(part, get, color, frame, bodyFinish);
   else lisabo(part, get, color);
 }

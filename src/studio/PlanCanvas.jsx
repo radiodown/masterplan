@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { finishes84b, finishSampleUrl, roomFinishes } from '../finishSchedule84b.js';
-import { balconyDoor, bathServiceBoundary, bathrooms, doorLeaf, doors, facadeOpenings, interiorWalls, kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline, outline, perimeterWalls, rooms, showerScreenLayout } from '../floorPlan84b.js';
+import { balconyDoor, bathServiceBoundary, bathrooms, doorLeaves, doors, facadeOpenings, interiorWalls, kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline, outline, perimeterWalls, powderVanity, rooms, shoeCabinet, showerScreenLayout, storageLayouts, structure } from '../floorPlan84b.js';
 import { fixedFixtures, fridgeBayRect, itemContains, limits, patchFurniture, placementWarnings, planOrder, pointInBoundary } from './layout.js';
 import { furnishingColor, productOf } from './productCatalog.js';
+import { columnCenter, columnWidth, doorColor, fridgeSetSize } from './bespokeColumns.js';
 
 const CENTER = [5.2, 7.69];
+const upperRails = storageLayouts.flatMap(rack => rack.parts.filter(part => part.kind === 'rail' && part.bottom >= structure.cutHeight));
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function polygon(context, points, fill, stroke) {
@@ -19,9 +21,13 @@ function polygon(context, points, fill, stroke) {
   }
 }
 
-function rectangle(context, [x1, z1, x2, z2], fill) {
+function rectangle(context, [x1, z1, x2, z2], fill, stroke) {
   context.fillStyle = fill;
   context.fillRect(x1, z1, x2 - x1, z2 - z1);
+  if (stroke) {
+    context.strokeStyle = stroke;
+    context.strokeRect(x1, z1, x2 - x1, z2 - z1);
+  }
 }
 
 function drawKitchen(context) {
@@ -39,14 +45,17 @@ function drawKitchen(context) {
   context.beginPath();
   context.arc((sx + ex) / 2, ez - .21, .048, 0, Math.PI * 2);
   context.stroke();
-  const [x1, z1, x2, z2] = kitchenWorktop.cooktop;
-  rectangle(context, kitchenWorktop.cooktop, '#484846');
-  context.strokeStyle = '#c5c5bb';
-  for (const [u, v, r] of kitchenWorktop.burners) {
+  const { rect, glassColor, markingColor, zones } = kitchenWorktop.cooktop;
+  const [x1, z1, x2, z2] = rect;
+  rectangle(context, rect, glassColor);
+  context.strokeStyle = markingColor;
+  context.lineWidth = .012;
+  for (const [u, v, r] of zones) {
     context.beginPath();
     context.arc(x1 + u * (x2 - x1), z1 + v * (z2 - z1), r, 0, Math.PI * 2);
     context.stroke();
   }
+  context.lineWidth = .018;
   context.strokeStyle = '#897669';
   context.setLineDash([.068, .044]);
   for (const { face, rect: [left, back, right, front] } of kitchenWallCabinets.runs) {
@@ -58,17 +67,32 @@ function drawKitchen(context) {
   context.restore();
 }
 
-function drawDoor(context, door) {
-  const { x, z, width, closedAngle, openAngle } = doorLeaf(door);
+function drawDoor(context, { x, z, width, closedAngle, openAngle }) {
   context.beginPath();
   context.moveTo(x, z);
-  context.arc(x, z, width, closedAngle, openAngle, door.swing < 0);
+  context.arc(x, z, width, closedAngle, openAngle, openAngle < closedAngle);
   context.closePath();
   context.fillStyle = '#b7a58a20';
   context.fill();
   context.strokeStyle = '#9e8f79';
   context.lineWidth = .025;
   context.stroke();
+}
+
+function drawShoeCabinet(context, scale) {
+  const [left, back, right, front] = shoeCabinet.rect;
+  context.save();
+  context.lineWidth = .016;
+  rectangle(context, shoeCabinet.rect, finishes84b.cabinetPet.color, '#a09a90');
+  for (const panel of shoeCabinet.panels) rectangle(context, panel, '#e5e1da', '#938e84');
+  if ((front - back) * scale >= 10) {
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = '500 .22px system-ui, sans-serif';
+    context.fillStyle = '#58594f';
+    context.fillText('신발장', (left + right) / 2, (back + front) / 2);
+  }
+  context.restore();
 }
 
 function drawBath(context, bath) {
@@ -122,9 +146,10 @@ function drawFurniture(context, item, active, warning, scale) {
   context.translate(item.x / 1000, item.z / 1000);
   context.rotate(item.rotation * Math.PI / 180);
   context.beginPath();
-  if (['nessino', 'gladom', 'castore'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
+  if (['nessino', 'gladom', 'castore', 'olive-tree'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
   else if (model === 'tolomeo-micro') context.ellipse(-w * .311, 0, w * .189, d / 2, 0, 0, Math.PI * 2);
-  else context.roundRect(x, z, w, d, Math.min(.07, w / 4, d / 4));
+  else if (model === 'reading-arm') context.ellipse(-w * .241, 0, w * .259, d / 2, 0, 0, Math.PI * 2);
+  else context.roundRect(x, z, w, d, model === 'stenared' ? .025 * Math.min(w, d) : Math.min(.07, w / 4, d / 4));
   context.fillStyle = furnishingColor(item);
   context.fill();
   context.strokeStyle = accent;
@@ -164,6 +189,12 @@ function drawFurniture(context, item, active, warning, scale) {
       context.stroke();
     } else if (model === 'lack') {
       panel(0, 0, .981, .971, .008, '#ffffff24');
+    } else if (model === 'stenared') {
+      context.fillStyle = '#8e8a812e';
+      for (let i = 1; i <= 32; i++) {
+        const u = (i * .618 % 1 - .5) * .95, v = (i * i * .414 % 1 - .5) * .93;
+        context.fillRect(u * w, v * d, .006 * w, .003 * d);
+      }
     } else {
       context.save();
       context.beginPath();
@@ -196,6 +227,16 @@ function drawFurniture(context, item, active, warning, scale) {
       const finish = model === 'brimnes' && i === 1 ? '#b6c8c4' : '#e2dfcd';
       panel(cx, .427, .98 / bays, .112, .004, finish);
     }
+  } else if (item.type === 'rug') {
+    panel(0, 0, 1 - .12 / w, 1 - .12 / d, .01, '#ffffff1c', '#7d6b4f40');
+  } else if (item.type === 'speaker') {
+    panel(0, 0, .83, .93, .12, '#55575a');
+    context.beginPath();
+    context.ellipse(0, d * .42, w * .3, d * .05, 0, 0, Math.PI * 2);
+    context.fillStyle = '#b5793f';
+    context.fill();
+  } else if (model === 'ottoman') {
+    panel(0, 0, .9, .88, .12, '#ffffff22');
   } else if (item.type === 'chair') {
     panel(0, .09, model === 'poang' ? .79 : .93, .71, .09, '#ffffff35');
     panel(0, -.331, .84, model === 'poang' ? .23 : .105, .055, '#e4d4b6');
@@ -211,9 +252,15 @@ function drawFurniture(context, item, active, warning, scale) {
       context.moveTo(-w * .31, 0); context.lineTo(-w * .44, 0); context.lineTo(w * .36, .035 * d);
       context.strokeStyle = accent; context.lineWidth = Math.max(w * .027, 1.4 / scale); context.stroke();
     }
+    if (model === 'reading-arm') {
+      context.beginPath();
+      context.moveTo(-w * .241, 0); context.lineTo(w * .315, 0);
+      context.strokeStyle = accent; context.lineWidth = Math.max(w * .02, 1.4 / scale); context.stroke();
+    }
     context.beginPath();
-    const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : .31;
-    context.ellipse(model === 'tolomeo-micro' ? .37 * w : 0, 0, w * radius, d * (model === 'tolomeo-micro' ? .34 : radius), 0, 0, Math.PI * 2);
+    const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : model === 'reading-arm' ? .185 : .31;
+    const arm = model === 'tolomeo-micro' ? .37 : model === 'reading-arm' ? .315 : 0;
+    context.ellipse(arm * w, 0, w * radius, d * (model === 'tolomeo-micro' ? .34 : model === 'reading-arm' ? .36 : radius), 0, 0, Math.PI * 2);
     context.fillStyle = lit ? '#ffdb9c' : '#999a8d';
     context.fill();
     context.strokeStyle = accent; context.lineWidth = .85 / scale; context.stroke();
@@ -223,6 +270,16 @@ function drawFurniture(context, item, active, warning, scale) {
     context.ellipse(0, d * .13, .40 * w, .35 * d, 0, 0, Math.PI * 2);
     context.fillStyle = '#615f58';
     context.fill();
+  } else if (item.type === 'dishwasher') {
+    panel(0, .427, .96, .098, .012, '#555a59');
+    panel(.10, .427, .17, .037, .009, '#a5b2b0');
+  } else if (product?.columns) {
+    const width = columnWidth / fridgeSetSize[0];
+    for (const [index, column] of product.columns.entries()) {
+      const cx = columnCenter(index);
+      panel(cx, 0, width, .99, .005, doorColor(item, column));
+      panel(cx, .441, width - .004, .102, .003, doorColor(item, column));
+    }
   } else if (item.type === 'fridge' || item.type === 'laundry') {
     rectangle(context, [x + .05 * w, z + .08 * d, -x - .05 * w, -z - .07 * d], detail);
     rectangle(context, [x + .04 * w, -z - .14 * d, -x - .04 * w, -z - .04 * d], '#5a625d');
@@ -288,6 +345,23 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
       : [(x1 + x2) / 2 - .027, z1, (x1 + x2) / 2 + .027, z2], '#edf5ef');
   }
   for (const rect of fixedFixtures) rectangle(context, rect, '#e2dbd2');
+  rectangle(context, powderVanity.counter, finishes84b.entryStone.color, '#a49a89');
+  rectangle(context, powderVanity.shelves, finishes84b.cabinetPet.color, '#ada496');
+  drawShoeCabinet(context, scale);
+  for (const rack of storageLayouts) {
+    for (const { rect } of rack.runs) rectangle(context, rect, finishes84b.trim.color, '#aaa599');
+  }
+  context.save();
+  context.strokeStyle = '#827c70';
+  context.setLineDash([.075, .055]);
+  context.beginPath();
+  for (const { alongX, rect: [x1, z1, x2, z2] } of upperRails) {
+    const x = (x1 + x2) / 2, z = (z1 + z2) / 2;
+    context.moveTo(alongX ? x1 : x, alongX ? z : z1);
+    context.lineTo(alongX ? x2 : x, alongX ? z : z2);
+  }
+  context.stroke();
+  context.restore();
   drawKitchen(context);
   const [bayLeft, bayBack, bayRight, bayFront] = fridgeBayRect;
   rectangle(context, fridgeBayRect, '#dce0ce');
@@ -298,7 +372,9 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
   context.strokeRect(bayLeft, bayBack, bayRight - bayLeft, bayFront - bayBack);
   context.restore();
   for (const bath of Object.values(bathrooms)) drawBath(context, bath);
-  for (const door of doors) drawDoor(context, door);
+  for (const door of doors) {
+    for (const leaf of doorLeaves(door)) drawDoor(context, leaf);
+  }
 
   for (const item of planOrder(items)) drawFurniture(context, item, item.id === selectedId, placementWarnings(item, items).length > 0, scale);
   context.textAlign = 'center';

@@ -1,144 +1,38 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { roomName, rooms } from '../floorPlan84b.js';
 import { lightInterior } from '../interiorLighting.js';
 import { makeBuilding } from '../floorPlanScene.js';
 import { attachViewportMovement, panOrbit } from '../viewportMovement.js';
 import { createFrameRequest } from '../renderFrame.js';
-import { canStandAt, mountingOf, pointInBoundary, viewpoints } from './layout.js';
-import { furnishingColor, productOf } from './productCatalog.js';
-import { makeFurnitureModels } from './furnitureModels.js';
-import { attachLampLight, setSuspensionLength } from './lampModels.js';
+import { createWalkRenderer } from './walkRenderer.js';
+import { canStandAt, doorBlocksWalker, pointInBoundary, startViewpoint, viewpoints } from './layout.js';
+import { makeFurniture } from './furnitureScene.js';
 
-function makeFurniture(lightCapacity) {
-  const group = new THREE.Group(), instances = new Map();
-  const models = makeFurnitureModels();
-  const powered = [];
-  const rounded = new RoundedBoxGeometry(1, 1, 1, 2, .09);
-  const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const selection = new THREE.LineSegments(new THREE.EdgesGeometry(unitBox), new THREE.LineBasicMaterial({ color: '#d18447' }));
-  unitBox.dispose();
-  selection.visible = false;
-  group.add(selection);
-
-  const disc = new THREE.CylinderGeometry(.5, .5, 1, 40);
-  const frontDisc = disc.clone().rotateX(Math.PI / 2);
-  const colors = new Map();
-  function finish(color) {
-    if (!colors.has(color)) colors.set(color, new THREE.MeshStandardMaterial({ color, roughness: .6 }));
-    return colors.get(color);
+async function uploadWalkTextures(renderer, scene, isCurrent) {
+  const textures = new Set();
+  function collect(texture) {
+    if (texture?.isTexture && texture.image && !texture.isRenderTargetTexture) textures.add(texture);
   }
-  const glass = new THREE.MeshStandardMaterial({ color: '#394449', roughness: .2, metalness: .24 });
-  const charcoal = finish('#373a37');
-
-  function applianceOrCustom(item) {
-    const root = new THREE.Group();
-    const tone = finish(furnishingColor(item));
-    function piece(x, y, z, w, h, d, material = tone, geometry = rounded) {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(x, y, z);
-      mesh.scale.set(w, h, d);
-      mesh.castShadow = mesh.receiveShadow = true;
-      root.add(mesh);
+  scene.traverse(object => {
+    if (!object.material) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      for (const value of Object.values(material)) collect(value);
+      if (material.uniforms) for (const uniform of Object.values(material.uniforms)) collect(uniform.value);
     }
-    if (item.type === 'fridge') {
-      piece(0, .5, -.052, 1, 1, .896, charcoal);
-      for (const x of [-.253, .253]) {
-        piece(x, .72, .45, .485, .56, .1);
-        piece(x, .21, .45, .485, .41, .1);
-      }
-    } else if (item.type === 'laundry') {
-      const tower = productOf(item)?.tower;
-      piece(0, .5, -.028, 1, 1, .94);
-      const diameter = Math.min(item.width * .79, item.height * (tower ? .37 : .66));
-      for (const center of tower ? [.245, .75] : [.48]) {
-        piece(0, center, .455, diameter / item.width, diameter / item.height, .084, charcoal, frontDisc);
-        piece(0, center, .486, diameter * .85 / item.width, diameter * .85 / item.height, .028, glass, frontDisc);
-      }
-      piece(tower ? 0 : .24, tower ? .50 : .895, .463, tower ? .37 : .31, .066, .062, charcoal);
-    } else if (item.type === 'robot') {
-      piece(0, .545, -.245, 1, .91, .51);
-      piece(0, .044, 0, 1, .088, 1, charcoal);
-      piece(0, .158, .14, .807, .183, .714, tone, disc);
-      piece(0, .243, .11, .22, .028, .18, charcoal, disc);
-    } else {
-      piece(0, .5, 0, 1, 1, 1);
+  });
+  let start = performance.now();
+  for (const texture of textures) {
+    renderer.initTexture(texture);
+    if (performance.now() - start >= 8) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (!isCurrent()) return;
+      start = performance.now();
     }
-    return root;
   }
-
-  return {
-    group,
-    update(items) {
-      const ids = new Set(items.map(item => item.id));
-      for (const [id, instance] of instances) {
-        if (!ids.has(id)) {
-          group.remove(instance.root);
-          instances.delete(id);
-        }
-      }
-      powered.length = 0;
-      for (const item of items) {
-        const product = productOf(item), key = product ? item.productId : item.type;
-        const aspect = item.type === 'laundry' ? item.width / item.height : 1;
-        let instance = instances.get(item.id);
-        if (!instance || instance.key !== key || instance.aspect !== aspect) {
-          if (instance) group.remove(instance.root);
-          const root = models.create(item) ?? applianceOrCustom(item);
-          instance = { key, aspect, root, light: product?.mount && attachLampLight(root, product) };
-          instances.set(item.id, instance);
-          group.add(root);
-        }
-        const { root } = instance;
-        const x = item.x / 1000, z = item.z / 1000;
-        const mount = mountingOf(item, items);
-        instance.height = mount.height / 1000;
-        root.position.set(x, mount.bottom / 1000, z);
-        root.rotation.y = -THREE.MathUtils.degToRad(item.rotation);
-        root.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
-        if (instance.light) {
-          const on = item.lightOn !== false;
-          models.setLightOn(root, on);
-          instance.light.visible = on;
-          instance.room = rooms.find(room => pointInBoundary(x, z, room.boundary))?.id;
-          if (on) powered.push(instance);
-          if (product.mount === 'ceiling') setSuspensionLength(root, mount.height / item.height - 1);
-        }
-      }
-    },
-    select(id) {
-      const instance = instances.get(id);
-      selection.visible = Boolean(instance);
-      if (!instance) return;
-      const { root, height } = instance;
-      selection.position.copy(root.position);
-      selection.position.y += height / 2;
-      selection.rotation.copy(root.rotation);
-      selection.scale.set(root.scale.x + .035, height + .01, root.scale.z + .035);
-    },
-    lightView(position, roomId) {
-      const openPlan = id => id === 'living' || id === 'kitchen';
-      const nearby = powered.filter(instance => {
-        const visible = !roomId || instance.room === roomId || (openPlan(roomId) && openPlan(instance.room));
-        instance.light.visible = visible;
-        return visible;
-      });
-      if (nearby.length > lightCapacity) {
-        nearby.sort((a, b) => a.root.position.distanceToSquared(position) - b.root.position.distanceToSquared(position));
-        for (const instance of nearby.slice(lightCapacity)) instance.light.visible = false;
-      }
-    },
-    dispose() {
-      models.dispose();
-      for (const resource of [rounded, disc, frontDisc, selection.geometry, selection.material, glass, ...colors.values()]) resource.dispose();
-      instances.clear();
-      group.clear();
-    },
-  };
 }
 
-export function mountPreview(viewport, onWalkStatus) {
+export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   viewport.append(renderer.domElement);
@@ -147,11 +41,16 @@ export function mountPreview(viewport, onWalkStatus) {
   const lighting = lightInterior(scene, renderer, { walkthrough: true });
   const model = new THREE.Group();
   scene.add(model);
-  const building = makeBuilding(model, { openFridgeBay: true,
-    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender });
-  // 기본 실내 조명과 PBR 재질에 필요한 공간을 제외하고 기기의 셰이더 한도 안에서 등기구를 그린다.
-  const furniture = makeFurniture(Math.max(4, Math.floor((renderer.capabilities.maxFragmentUniforms - 160) / 16)));
+  let mode;
+  let finishesLoaded = false;
+  const building = makeBuilding(model, { openFridgeBay: true, openDishwasherBay: true, includeUtilityWasher: false,
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad() {
+      finishesLoaded = true;
+      requestRender();
+    }, onDoorStateChange: requestRender });
+  const furniture = makeFurniture(renderer);
   scene.add(furniture.group);
+  const walkRenderer = createWalkRenderer(renderer, scene);
 
   const orbit = new THREE.PerspectiveCamera(42, 1, .05, 110);
   const eye = new THREE.PerspectiveCamera(65, 1, .04, 80);
@@ -160,45 +59,137 @@ export function mountPreview(viewport, onWalkStatus) {
   controls.maxDistance = 60;
   controls.maxPolarAngle = 1.48;
   controls.enabled = false;
-  let mode = 'plan', items = [], selected = '';
+  let items = [], selected = '';
   let yaw = 0, pitch = 0, eyeHeight = 1.6;
   let pointer, roomId = 'living';
+  let tapStart;
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const floorRay = new THREE.Raycaster();
+  const doorRay = new THREE.Raycaster();
+  const pickPoint = new THREE.Vector2();
   let size = [0, 0];
   let appliedItems;
   let lightingDirty = true;
   let needsRender = false;
+  let disposed = false, walkReady = false, enteringView = false;
+  let prepared = new Map(), lightKey;
+  let nextRoom = 0, warmTimer;
+  const samplePosition = new THREE.Vector3();
   const lastLightPosition = new THREE.Vector3();
 
+  function setWalkReady(ready) {
+    if (ready === walkReady) return;
+    walkReady = ready;
+    onWalkReady(ready);
+  }
+
+  function walkLightKey() {
+    // The sun and hemisphere are fixed. Three compiles a variant for each count of local lights.
+    let areas = 0, points = 0, spots = 0;
+    scene.traverseVisible(object => {
+      if (object.isRectAreaLight) areas++;
+      if (object.isPointLight) points++;
+      if (object.isSpotLight) spots++;
+    });
+    return [areas, points, spots].join('/');
+  }
+
+  function setWalkLighting(position, room = rooms.find(room => pointInBoundary(position.x, position.z, room.boundary))
+    ?? rooms.find(room => room.id === roomId)) {
+    building.setWalkPosition(position);
+    lighting.setRoom(room);
+    furniture.lightView(position, room?.id);
+  }
+
+  async function prepareWalk(key) {
+    const cache = prepared;
+    const first = cache.size === 0;
+    cache.set(key, 'compiling');
+    try {
+      await renderer.compileAsync(scene, eye);
+      const isCurrent = () => !disposed && prepared === cache;
+      if (first && isCurrent()) await uploadWalkTextures(renderer, scene, isCurrent);
+    } catch (error) {
+      // A driver without working precompilation can still render on first use.
+      console.warn('1인칭 셰이더 사전 준비를 마치지 못했습니다.', error);
+    } finally {
+      if (!disposed && cache === prepared) {
+        cache.set(key, 'ready');
+        if (key === lightKey && mode !== 'orbit') requestRender();
+        else scheduleRoomWarmup();
+      }
+    }
+  }
+
+  function warmNextRoom() {
+    warmTimer = undefined;
+    if (mode !== 'plan' || !walkReady || [...prepared.values()].includes('compiling')) return;
+    while (nextRoom < rooms.length) {
+      const room = rooms[nextRoom++], [x, z] = viewpoints[room.id];
+      setWalkLighting(samplePosition.set(x, eyeHeight, z), room);
+      const key = walkLightKey();
+      if (!prepared.has(key)) {
+        // compileAsync submits the current lighting before yielding. Restore the user's view immediately.
+        void prepareWalk(key);
+        break;
+      }
+    }
+    setWalkLighting(eye.position);
+  }
+
+  function scheduleRoomWarmup() {
+    if (mode === 'plan' && warmTimer === undefined && nextRoom < rooms.length) {
+      warmTimer = setTimeout(warmNextRoom, 150);
+    }
+  }
+
   const frame = createFrameRequest(time => {
-    movement.advance(time);
-    if (!needsRender || mode === 'plan' || viewport.hidden || !size[0]) return;
+    if (mode === 'orbit' || (mode === 'walk' && walkReady && prepared.get(lightKey) === 'ready')) movement.advance(time);
+    if (building.advanceDoors(time, mode === 'walk' ? blocksDoorMotion : undefined)) {
+      lighting.updateShadows();
+      requestRender();
+    }
+    if (!needsRender || !mode || (mode !== 'plan' && (viewport.hidden || !size[0]))) return;
+    const walking = mode !== 'orbit';
+    if (walking && !finishesLoaded) return;
     needsRender = false;
-    const walking = mode === 'walk';
     const position = walking ? eye.position : controls.target;
     if (lightingDirty || !position.equals(lastLightPosition)) {
-      let room;
       if (walking) {
-        building.setWalkPosition(position);
-        room = rooms.find(room => pointInBoundary(position.x, position.z, room.boundary))
-          ?? rooms.find(room => room.id === roomId);
+        setWalkLighting(position);
+        lightKey = walkLightKey();
+      } else {
+        lighting.setRoom();
+        furniture.lightView(position);
       }
-      lighting.setRoom(room);
-      furniture.lightView(position, room?.id);
       lastLightPosition.copy(position);
       lightingDirty = false;
     }
-    renderer.render(scene, walking ? eye : orbit);
+    if (walking) {
+      if (prepared.get(lightKey) !== 'ready') {
+        if (enteringView) setWalkReady(false);
+        if (!prepared.has(lightKey)) void prepareWalk(lightKey);
+        return;
+      }
+      // Drawing once while the plan is open also uploads geometry and textures before entry.
+      walkRenderer.render(eye);
+      enteringView = false;
+      setWalkReady(true);
+      scheduleRoomWarmup();
+    } else renderer.render(scene, orbit);
   });
 
   function requestRender() {
-    if (mode === 'plan') return;
+    if (!mode) return;
     needsRender = true;
     frame.request();
   }
 
   function syncFurniture() {
     if (appliedItems !== items) {
-      furniture.update(items);
+      if (furniture.update(items)) prepared = new Map();
+      nextRoom = 0;
+      walkRenderer.invalidate();
       appliedItems = items;
       lightingDirty = true;
       lighting.updateShadows();
@@ -233,13 +224,21 @@ export function mountPreview(viewport, onWalkStatus) {
     requestRender();
   }
 
+  function canStand(x, z) {
+    return canStandAt(x, z, items, eyeHeight + .10, building.doorFootprints);
+  }
+
+  function blocksDoorMotion(footprint) {
+    return doorBlocksWalker(footprint, eye.position.x, eye.position.z);
+  }
+
   function jump(id) {
-    const [x, z, angle, tilt = 0] = viewpoints[id];
+    const [x, z, angle, tilt = 0] = startViewpoint(id, items);
     const room = rooms.find((candidate) => candidate.id === id);
     const offsets = [0, .2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.4, -1.4, 1.8, -1.8];
     for (const dz of offsets) {
       for (const dx of offsets) {
-        if (pointInBoundary(x + dx, z + dz, room.boundary) && canStandAt(x + dx, z + dz, items, eyeHeight + .10)) {
+        if (pointInBoundary(x + dx, z + dz, room.boundary) && canStand(x + dx, z + dz)) {
           eye.position.set(x + dx, eyeHeight, z + dz);
           yaw = THREE.MathUtils.degToRad(angle);
           pitch = THREE.MathUtils.degToRad(tilt);
@@ -262,14 +261,15 @@ export function mountPreview(viewport, onWalkStatus) {
     const startX = eye.position.x, startZ = eye.position.z;
     for (let index = 0; index < subdivisions; index++) {
       const { x, z } = eye.position;
-      if (canStandAt(x + deltaX, z, items, eyeHeight + .10)) eye.position.x += deltaX;
-      if (canStandAt(eye.position.x, z + deltaZ, items, eyeHeight + .10)) eye.position.z += deltaZ;
+      if (canStand(x + deltaX, z)) eye.position.x += deltaX;
+      if (canStand(eye.position.x, z + deltaZ)) eye.position.z += deltaZ;
     }
     if (eye.position.x !== startX || eye.position.z !== startZ) requestRender();
   }
 
   function startLook(event) {
     if (!event.isPrimary || event.button !== 0) return;
+    tapStart = event;
     viewport.focus({ preventScroll: true });
     if (mode !== 'walk') return;
     pointer = [event.clientX, event.clientY, event.pointerId];
@@ -277,6 +277,10 @@ export function mountPreview(viewport, onWalkStatus) {
   }
 
   function look(event) {
+    if (tapStart?.pointerId === event.pointerId) {
+      if (Math.hypot(event.clientX - tapStart.clientX, event.clientY - tapStart.clientY) <= 6) return;
+      tapStart = undefined;
+    }
     if (mode !== 'walk' || pointer?.[2] !== event.pointerId) return;
     yaw += (event.clientX - pointer[0]) * .0044;
     pitch = THREE.MathUtils.clamp(pitch - (event.clientY - pointer[1]) * .0044, -1.38, 1.38);
@@ -284,12 +288,50 @@ export function mountPreview(viewport, onWalkStatus) {
     orient();
   }
 
-  function endLook(event) { if (pointer?.[2] === event.pointerId) pointer = undefined; }
+  function toggleDoorAt(x, y) {
+    if (mode === 'walk' && !walkReady) return false;
+    const camera = mode === 'walk' ? eye : orbit;
+    camera.updateMatrixWorld();
+    scene.updateMatrixWorld();
+    doorRay.setFromCamera(pickPoint.set(x, y), camera);
+    doorRay.far = mode === 'walk' ? 2.5 : Infinity;
+    const meshes = [];
+    scene.traverseVisible(object => { if (object.isMesh) meshes.push(object); });
+    const [hit] = doorRay.intersectObjects(meshes, false);
+    if (!hit || !building.toggleDoor(hit.object)) return false;
+    requestRender();
+    return true;
+  }
+
+  function endLook(event) {
+    if (pointer?.[2] === event.pointerId) pointer = undefined;
+    if (tapStart?.pointerId !== event.pointerId) return;
+    const tap = tapStart;
+    tapStart = undefined;
+    if (mode === 'plan' || event.type !== 'pointerup' ||
+      Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) > 6) return;
+    const bounds = viewport.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width * 2 - 1;
+    const y = 1 - (event.clientY - bounds.top) / bounds.height * 2;
+    if (Math.abs(x) > 1 || Math.abs(y) > 1 || toggleDoorAt(x, y) || mode !== 'orbit') return;
+    floorRay.setFromCamera(pickPoint.set(x, y), orbit);
+    const hit = floorRay.ray.intersectPlane(floorPlane, new THREE.Vector3());
+    const picked = hit && rooms.find(space => pointInBoundary(hit.x, hit.z, space.boundary));
+    if (picked) onPickRoom(picked.id);
+  }
+
+  function openOrCloseDoor(event) {
+    if (mode !== 'walk' || (event.key.toLowerCase() !== 'e' && event.code !== 'KeyE') ||
+      event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    if (!event.repeat) toggleDoorAt(0, 0);
+  }
   const movement = attachViewportMovement(viewport, () => mode, (side, forward, seconds) => {
     if (mode === 'walk') step(side, forward, seconds * 1.85);
     else panOrbit(controls, side, forward, seconds);
   }, frame.request);
-  const handlers = { pointerdown: startLook, pointermove: look, lostpointercapture: endLook };
+  const handlers = { pointerdown: startLook, pointermove: look, pointerup: endLook, pointercancel: endLook,
+    lostpointercapture: endLook, keydown: openOrCloseDoor };
   for (const [event, handler] of Object.entries(handlers)) viewport.addEventListener(event, handler);
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
@@ -301,25 +343,28 @@ export function mountPreview(viewport, onWalkStatus) {
     setMode(nextMode, id) {
       if (nextMode === mode && id === roomId) return;
       const changedMode = nextMode !== mode;
+      const changedModel = !mode || (nextMode === 'orbit') !== (mode === 'orbit');
       mode = nextMode;
+      tapStart = pointer = undefined;
       roomId = id;
       controls.enabled = mode === 'orbit';
       movement.stop();
-      if (mode === 'plan') { frame.cancel(); return; }
-      const walking = mode === 'walk';
+      const walking = mode !== 'orbit';
+      enteringView = walking;
       lightingDirty = true;
-      if (changedMode) {
+      if (changedModel) {
         building.setHeight(walking, { indoors: walking });
+        walkRenderer.invalidate();
         lighting.updateShadows();
         syncFurniture();
       }
       if (walking && !jump(roomId) && changedMode) {
-        const alternative = rooms.find(({ id }) => id !== roomId && canStandAt(...viewpoints[id].slice(0, 2), items, eyeHeight + .10));
+        const alternative = rooms.find(({ id }) => id !== roomId && canStand(...viewpoints[id].slice(0, 2)));
         if (alternative) {
           jump(alternative.id);
           onWalkStatus(`요청한 공간이 가구로 막혀 ${roomName(alternative)}에서 시작했어요.`);
         } else {
-          const [x, z, angle, tilt = 0] = viewpoints[roomId];
+          const [x, z, angle, tilt = 0] = startViewpoint(roomId, items);
           eye.position.set(x, eyeHeight, z);
           yaw = THREE.MathUtils.degToRad(angle);
           pitch = THREE.MathUtils.degToRad(tilt);
@@ -333,9 +378,9 @@ export function mountPreview(viewport, onWalkStatus) {
       const changed = items !== nextItems;
       items = nextItems;
       selected = nextSelected;
-      if (mode === 'plan' || (mode === 'walk' && !changed)) return;
+      if (!mode || (mode !== 'orbit' && !changed)) return;
       syncFurniture();
-      if (mode === 'walk' && !canStandAt(eye.position.x, eye.position.z, items, eyeHeight + .10)) jump(roomId);
+      if (mode === 'walk' && !canStand(eye.position.x, eye.position.z)) jump(roomId);
       requestRender();
     },
     setEye(height, angle) {
@@ -343,7 +388,7 @@ export function mountPreview(viewport, onWalkStatus) {
       eye.fov = angle;
       eye.updateProjectionMatrix();
       if (mode !== 'walk') return;
-      if (!canStandAt(eye.position.x, eye.position.z, items, eyeHeight + .10) && jump(roomId)) return;
+      if (!canStand(eye.position.x, eye.position.z) && jump(roomId)) return;
       orient();
     },
     shiftView(factor) {
@@ -356,12 +401,15 @@ export function mountPreview(viewport, onWalkStatus) {
     step(side, forward) { if (mode === 'walk') step(side, forward); },
     turn(radians) { yaw += radians; orient(); },
     dispose() {
+      disposed = true;
+      clearTimeout(warmTimer);
       observer.disconnect();
       movement.dispose();
       frame.cancel();
       controls.removeEventListener('change', requestRender);
       controls.dispose();
       for (const [event, handler] of Object.entries(handlers)) viewport.removeEventListener(event, handler);
+      walkRenderer.dispose();
       furniture.dispose();
       building.dispose();
       lighting.dispose();

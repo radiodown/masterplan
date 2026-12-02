@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
-import { kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline } from './floorPlan84b.js';
+import { INDUCTION_OPTION } from '../shared/project.js';
+import lighting84b from './interiorLighting84b.json' with { type: 'json' };
+import { dishwasherBay, kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline } from './floorPlan84b.js';
 
 const counterTop = .91, slabBottom = .881, plinthHeight = .095;
 
@@ -57,12 +59,13 @@ export function makeKitchen(boxGeometry, finishes) {
   const enamel = new THREE.MeshPhysicalMaterial({ color: 0x232322, roughness: .22, metalness: .36, clearcoat: .42 });
   const ovenGlass = new THREE.MeshPhysicalMaterial({ color: 0x292b2b, roughness: .10, metalness: .53, clearcoat: .75 });
   const reveal = new THREE.MeshStandardMaterial({ color: 0x8c8177, roughness: .64 });
-  const diffuser = new THREE.MeshBasicMaterial({ color: 0xffe9c8, toneMapped: false });
+  const diffuser = new THREE.MeshBasicMaterial({ color: lighting84b.colors.diffuser, toneMapped: false });
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 28);
   const [sinkRun, hobRun, extension] = kitchenWorktop.sections;
   const { sink, cooktop } = kitchenWorktop;
   const { cabinetPet, upperCabinet, worktop } = finishes;
-  const hobX = (cooktop[0] + cooktop[2]) / 2;
+  const [cx1, cz1, cx2, cz2] = cooktop.rect;
+  const hobX = (cx1 + cx2) / 2;
 
   function mesh(geometry, surface, parent = group) {
     const part = new THREE.Mesh(geometry, surface);
@@ -105,18 +108,32 @@ export function makeKitchen(boxGeometry, finishes) {
   }
 
   const eastFront = sinkRun[0], southFront = hobRun[1];
-  // 걸레받이와 문짝을 상판보다 안에 두고, 싱크볼이 들어갈 깊이를 비워 둡니다.
-  for (const [left, back, right, front] of kitchenWorktop.sections) {
-    box([left + .06, back + .045, right, front - .028], .009, plinthHeight, reveal);
-    box([left + .018, back + .018, right - .002, front - .012], plinthHeight, .675, cabinetPet);
+  const [, bayStart, , bayEnd] = dishwasherBay.opening;
+  function besideDishwasher([left, back, right, front], ...args) {
+    if (back < bayStart) box([left, back, right, Math.min(front, bayStart)], ...args);
+    if (front > bayEnd) box([left, Math.max(back, bayEnd), right, front], ...args);
   }
-  box([eastFront + .038, sinkRun[1], eastFront + .056, southFront], plinthHeight, slabBottom, reveal);
+  // 걸레받이와 문짝을 상판보다 안에 두고, 싱크볼이 들어갈 깊이를 비워 둡니다.
+  for (const section of kitchenWorktop.sections) {
+    const [left, back, right, front] = section;
+    const base = section === sinkRun ? besideDishwasher : box;
+    base([left + .06, back + .045, right, front - .028], .009, plinthHeight, reveal);
+    base([left + .018, back + .018, right - .002, front - .012], plinthHeight, .675, cabinetPet);
+  }
+  besideDishwasher([eastFront + .038, sinkRun[1], eastFront + .056, southFront], plinthHeight, slabBottom, reveal);
+  for (const z of [bayStart - .014, bayEnd]) {
+    box([eastFront + .03, z, sinkRun[2] - .003, z + .014], plinthHeight, slabBottom, cabinetPet);
+  }
+  box([eastFront + .064, bayStart, eastFront + .074, bayEnd], .009, plinthHeight, reveal);
+  box([eastFront + .038, bayStart, eastFront + .056, bayEnd], dishwasherBay.openingTop, slabBottom, reveal);
+  box([dishwasherBay.frontX, bayStart + .002, eastFront + .030, bayEnd - .002],
+    dishwasherBay.openingTop, slabBottom - .025, cabinetPet, group, .002);
   box([extension[0] + .016, southFront + .038, eastFront + .04, southFront + .056], plinthHeight, slabBottom, reveal);
   box([extension[0] + .005, southFront + .011, extension[0] + .023, extension[3] - .008], plinthHeight, slabBottom, cabinetPet);
   box([extension[0] + .023, extension[3] - .024, extension[2], extension[3] - .006], plinthHeight, slabBottom, cabinetPet);
-  const baseDoors = [sinkRun[1] + .004, sink[1] - .072, (sink[1] + sink[3]) / 2, sink[3] + .06, southFront];
+  const baseDoors = [sinkRun[1] + .004, bayEnd, (sink[1] + sink[3]) / 2, sink[3] + .06, southFront];
   for (let i = 0; i < baseDoors.length - 1; i++) {
-    box([eastFront + .009, baseDoors[i] + .002, eastFront + .030, baseDoors[i + 1] - .002],
+    besideDishwasher([eastFront + .009, baseDoors[i] + .002, eastFront + .030, baseDoors[i + 1] - .002],
       plinthHeight + .004, slabBottom - .025, cabinetPet, group, .002);
   }
   const ovenLeft = hobX - .298, ovenRight = hobX + .298;
@@ -168,26 +185,27 @@ export function makeKitchen(boxGeometry, finishes) {
   rod([tapX, .994, tapZ], [tapX, .994, tapZ + .041], .014, chrome);
   rod([tapX, .994, tapZ + .041], [tapX - .009, 1.066, tapZ + .041], .005, chrome);
 
-  const [cx1, cz1, cx2, cz2] = cooktop;
-  box([cx1, cz1 + .006, cx2, cz2], counterTop, .923, steel, group, .005);
-  box([cx1 + .004, cz1 + .010, cx2 - .004, cz2 - .004], .922, .929, enamel, group, .003);
-  for (const [u, v, r] of kitchenWorktop.burners) {
-    const x = cx1 + (cx2 - cx1) * u, z = cz1 + (cz2 - cz1) * v;
-    rod([x, .929, z], [x, .938, z], r, steel);
-    rod([x, .937, z], [x, .946, z], r * .82, iron);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2 + Math.PI / 4, dx = Math.cos(a), dz = Math.sin(a);
-      const foot = [x + dx * (r + .022), .934, z + dz * (r + .022)];
-      const bend = [foot[0], .958, foot[2]];
-      rod(foot, bend, .0055, iron);
-      rod(bend, [x + dx * r * .62, .962, z + dz * r * .62], .0055, iron);
-    }
+  const induction = new THREE.Group();
+  induction.name = INDUCTION_OPTION.title;
+  group.add(induction);
+  const glass = new THREE.MeshPhysicalMaterial({ color: cooktop.glassColor, roughness: .19, clearcoat: .8, clearcoatRoughness: .13 });
+  const ink = new THREE.MeshStandardMaterial({ color: cooktop.markingColor, roughness: .43 });
+  const glassTop = counterTop + .006;
+  box(cooktop.rect, counterTop, glassTop, glass, induction, .002);
+  function marking(geometry, x, z) {
+    const part = mesh(geometry.rotateX(-Math.PI / 2), ink, induction);
+    part.position.set(x, glassTop + .0002, z);
+    part.castShadow = false;
   }
-  for (const u of [.14, .25, .36]) {
-    const x = cx1 + u * (cx2 - cx1), z = cz1 + .050;
-    rod([x, .928, z], [x, .945, z], .015, steel);
-    box([x - .004, z - .011, x + .004, z + .001], .945, .948, iron);
+  for (const [u, v, radius] of cooktop.zones) {
+    marking(new THREE.RingGeometry(radius - .0018, radius, 80), cx1 + u * (cx2 - cx1), cz1 + v * (cz2 - cz1));
   }
+  // 앞쪽의 전원과 화력 조절 기호도 유리 표면에 인쇄합니다.
+  const controlZ = cz1 + .041, powerX = hobX - .088;
+  marking(new THREE.RingGeometry(.0066, .008, 32, 1, -Math.PI * .30, Math.PI * 1.60), powerX, controlZ);
+  marking(new THREE.PlaneGeometry(.0015, .008), powerX, controlZ + .006);
+  for (const dx of [-.041, .041]) marking(new THREE.PlaneGeometry(.014, .0018), hobX + dx, controlZ);
+  marking(new THREE.PlaneGeometry(.0018, .014), hobX - .041, controlZ);
 
   const { bottom, top, runs } = kitchenWallCabinets;
   const cornerX = runs[1].rect[0];
@@ -196,7 +214,7 @@ export function makeKitchen(boxGeometry, finishes) {
     const [x1, z1, x2, z2] = rect;
     box(rect, bottom - .008, bottom, steel, uppers);
     box([x1 + .002, z1 + .002, x2 - .002, z2 - .002], bottom - .010, bottom - .008, diffuser, uppers);
-    const light = new THREE.RectAreaLight(0xffe5c3, 14, alongX ? x2 - x1 : z2 - z1, alongX ? z2 - z1 : x2 - x1);
+    const light = new THREE.RectAreaLight(lighting84b.colors.task, 16, alongX ? x2 - x1 : z2 - z1, alongX ? z2 - z1 : x2 - x1);
     light.position.set((x1 + x2) / 2, bottom - .011, (z1 + z2) / 2);
     light.up.set(alongX ? 0 : 1, 0, alongX ? 1 : 0);
     light.lookAt(light.position.x + (alongX ? 0 : .20), bottom - 1, light.position.z + (alongX ? .20 : 0));
@@ -235,6 +253,6 @@ export function makeKitchen(boxGeometry, finishes) {
 
   return { group, uppers, dispose() {
     for (const geometry of geometries) geometry.dispose();
-    for (const material of [steel, chrome, iron, enamel, ovenGlass, reveal, diffuser]) material.dispose();
+    for (const material of [steel, chrome, iron, enamel, ovenGlass, reveal, diffuser, glass, ink]) material.dispose();
   } };
 }

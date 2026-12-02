@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { facadeOpenings, interiorCeilingHeight } from './floorPlan84b.js';
+import { facadeOpenings, interiorCeilingHeight, powderVanity } from './floorPlan84b.js';
+import lighting84b from './interiorLighting84b.json' with { type: 'json' };
+
+const { colors, kitchenDownlights } = lighting84b;
 
 function indoorDaylight(scene) {
   const outside = document.createElement('canvas');
@@ -19,7 +22,7 @@ function indoorDaylight(scene) {
     const [left, back, right, front] = rect;
     const alongX = right - left > front - back;
     const height = Math.min(upper, interiorCeilingHeight) - sill;
-    const light = new THREE.RectAreaLight(0xedf5ff, 2.5, alongX ? right - left : front - back, height);
+    const light = new THREE.RectAreaLight(colors.daylight, 2.5, alongX ? right - left : front - back, height);
     const x = alongX ? (left + right) / 2 : left, z = alongX ? back : (back + front) / 2;
     light.position.set(x, sill + height / 2, z);
     light.lookAt(x - (alongX ? 0 : 1), light.position.y, z - (alongX ? 1 : 0));
@@ -27,8 +30,8 @@ function indoorDaylight(scene) {
     scene.add(light);
     return { room: ids[i], light };
   });
-  function ceilingPanel(width, depth, x, z) {
-    const light = new THREE.RectAreaLight(0xfff6e6, 2.2, width, depth);
+  function ceilingPanel(width, depth, x, z, intensity = 4.7) {
+    const light = new THREE.RectAreaLight(colors.ceiling, intensity, width, depth);
     light.rotation.x = -Math.PI / 2;
     light.position.set(x, interiorCeilingHeight - .045, z);
     light.visible = false;
@@ -36,8 +39,18 @@ function indoorDaylight(scene) {
     return light;
   }
   const livingLight = ceilingPanel(1.45, .44, 6.175, 12.8);
-  const kitchenLight = ceilingPanel(1.6, .19, 7.2, 9.12);
+  const kitchenLights = kitchenDownlights.map(([x, z]) => ceilingPanel(.15, .15, x, z, 32));
   const roomLight = ceilingPanel(.55, .55, 0, 0);
+  const vanityLights = new THREE.Group();
+  const strip = powderVanity.mirrorLight;
+  for (const z of strip.centersZ) {
+    const light = new THREE.RectAreaLight(strip.color, 24, strip.width, strip.top - strip.bottom);
+    light.position.set(strip.x + .001, (strip.bottom + strip.top) / 2, z);
+    light.rotation.y = -Math.PI / 2;
+    vanityLights.add(light);
+  }
+  vanityLights.visible = false;
+  scene.add(vanityLights);
   let current;
   function setRoom(room) {
     if (current === room) return;
@@ -47,7 +60,9 @@ function indoorDaylight(scene) {
     for (const aperture of apertures) {
       aperture.light.visible = aperture.room === room?.id || (openPlan && ['living', 'kitchen'].includes(aperture.room));
     }
-    livingLight.visible = kitchenLight.visible = openPlan;
+    livingLight.visible = openPlan;
+    for (const light of kitchenLights) light.visible = openPlan;
+    vanityLights.visible = room?.id === 'powder';
     roomLight.visible = Boolean(room && !openPlan && room.surface !== 'bath');
     if (roomLight.visible) {
       const bounds = new THREE.Box2().setFromPoints(room.boundary.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -61,7 +76,7 @@ function indoorDaylight(scene) {
 export function lightInterior(scene, renderer, { walkthrough = false } = {}) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = .94;
+  renderer.toneMappingExposure = .98;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -72,10 +87,11 @@ export function lightInterior(scene, renderer, { walkthrough = false } = {}) {
   studio.dispose();
   generator.dispose();
   scene.environment = reflections.texture;
-  scene.environmentIntensity = .28;
+  scene.environmentIntensity = .24;
 
-  const sky = new THREE.HemisphereLight(0xfffcf6, 0xe1d9cb, 1.10);
-  const sun = new THREE.DirectionalLight(0xfff2df, 2.15);
+  // 밝은 천장과 강마루에서 돌아오는 빛을 구분해 그늘진 수직면에도 실내의 온기를 남긴다.
+  const sky = new THREE.HemisphereLight(colors.skyBounce, colors.floorBounce, 1.24);
+  const sun = new THREE.DirectionalLight(colors.sunlight, 2.30);
   sun.position.set(15, 11.5, 22);
   sun.target.position.set(4.7, .4, 7.6);
   sun.castShadow = true;

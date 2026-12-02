@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { interiorWalls, perimeterWalls, kitchenWorktop, refrigeratorCabinet, outline } from './floorPlan84b.js';
+import { interiorWalls, perimeterWalls, kitchenWorktop, powderVanity, refrigeratorCabinet, outline } from './floorPlan84b.js';
 import { finishes84b, finishSampleUrl } from './finishSchedule84b.js';
 
 const floorBounds = new THREE.Box2().setFromPoints(outline.map(([x, z]) => new THREE.Vector2(x, z))).expandByScalar(.4);
@@ -23,7 +23,7 @@ function floorOcclusion() {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const footprints = [...interiorWalls, ...perimeterWalls, ...kitchenWorktop.sections,
+  const footprints = [...interiorWalls, ...perimeterWalls, ...kitchenWorktop.sections, powderVanity.plinth,
     ...refrigeratorCabinet.endPanels, refrigeratorCabinet.storage, refrigeratorCabinet.backPanel];
   ctx.beginPath();
   for (const [x1, z1, x2, z2] of footprints) {
@@ -73,7 +73,7 @@ export function makeInteriorFinishes(anisotropy, onReady) {
   }
   for (const key of ['plank', 'entry', 'bathFloor', 'balconyFloor']) materials[key].aoMap = occlusion;
   return {
-    materials,
+    materials, loader,
     dispose() {
       disposed = true;
       for (const material of Object.values(materials)) material.dispose();

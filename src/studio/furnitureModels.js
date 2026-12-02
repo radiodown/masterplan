@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { cushion, deskTop, duvet, furnitureParts, loft, mediaTop, piping, turnedProfile } from './furnitureGeometry.js';
 import { chair } from './chairModels.js';
 import { lamp } from './lampModels.js';
+import { bespokeDishwasher, fitOnebodyDoors, jetBot, kitchenFit, onebody } from './applianceModels.js';
+import { bespokeFridgeSet, makeDoorMaterials, setDoorColors } from './bespokeFridgeModel.js';
+import { fridgeSetId } from './bespokeColumns.js';
 import { makeFurnitureMaterials } from './furnitureMaterials.js';
 import { furnishingColor, productOf, products } from './productCatalog.js';
 
@@ -19,9 +22,9 @@ function upholsteredPad(part, fabric, thread, x, y, z, w, h, d, { pitch = 0, yaw
     z + offset * Math.sin(pitch) * Math.cos(yaw), pitch, yaw);
 }
 
-function sofa(part, { w, d, h, color, model, get }) {
-  const fabric = get(color, 'fabric'), seam = get(shade(color, .80), 'fabric');
-  const frame = get(shade(color, .87), 'fabric'), foot = get('#39352f', 'rubber');
+function sofa(part, { w, d, h, color, model, get, bodyFinish = 'fabric' }) {
+  const fabric = get(color, bodyFinish), seam = get(shade(color, .80), bodyFinish);
+  const frame = get(shade(color, .87), bodyFinish), foot = get(bodyFinish === 'leather' ? '#3b2a1f' : '#39352f', bodyFinish === 'leather' ? 'wood' : 'rubber');
   const arm = model === 'kivik' ? .245 : w * .09;
   const span = w - 2 * arm;
   for (const side of [-1, 1]) {
@@ -65,6 +68,33 @@ function bed(part, { w, d, h, color, model, get }) {
   const headZ = -d * .22, footZ = .007 + md / 2;
   part.put(sage, duvet(mw, headZ, footZ, .566, .17, 1), 0, 0, 0);
   part.put(reverse, duvet(mw, headZ, footZ, .566, 0, .17), 0, 0, 0);
+}
+
+function stenared(part, { w, d, h, color, get }) {
+  const quartz = get(color, 'quartz'), bamboo = get('#d4a574', 'bamboo');
+  const glides = get('#c0ac8c', 'rubber');
+  const frameTop = h - .016, railHeight = .052, shoulder = .047;
+  const legX = w / 2 - .092, legZ = d / 2 - .077;
+  // 석영판 아랫모서리의 사선과 윗모서리의 작은 라운드를 따로 잡는다.
+  part.put(quartz, loft([[frameTop, w - .012, d - .012], [h - .008, w, d],
+    [h - .0015, w, d], [h, w - .003, d - .003]], .019), 0, 0, 0);
+
+  function rail(length, x, z, yaw) {
+    // 세로결을 가진 재목을 눕혀 가로대 양 방향 모두 긴 변을 따라 결이 흐른다.
+    const board = new THREE.BoxGeometry(.021, length, railHeight);
+    part.put(bamboo, board, x, frameTop - railHeight / 2, z, Math.PI / 2, yaw);
+  }
+  for (const side of [-1, 1]) {
+    rail(2 * legX - shoulder + .004, 0, side * legZ, Math.PI / 2);
+    rail(2 * legZ - shoulder + .004, side * legX, 0, 0);
+    for (const end of [-1, 1]) {
+      const dx = side * .059, dz = end * .047;
+      const leg = loft([[.003, .029, .029, dx, dz], [frameTop, shoulder, shoulder]], .003);
+      part.put(bamboo, leg, side * legX, 0, end * legZ);
+      part.put(glides, new THREE.CylinderGeometry(.013, .013, .003, 16),
+        side * legX + dx, .0015, end * legZ + dz);
+    }
+  }
 }
 
 function table(part, { w, h, d, color, model, get }) {
@@ -203,19 +233,135 @@ function consoleUnit(part, { w, d, h, color, model, get }) {
   }
 }
 
-function shelf(part, { w, d, h, color, model, get }) {
-  const paint = get(color), inside = get(shade(color, .86));
+// 책등 색은 서재 톤에 맞춘 낮은 채도의 팔레트에서 고르고, 같은 시드로 항상 같은 책장을 만든다.
+const bookColors = ['#7b3b2c', '#2f4a3f', '#c9b48f', '#3d4a5c', '#e6dcc8', '#8a6a3f', '#4f3a33', '#a2856a', '#1f2a2c', '#b9603f'];
+
+function books(part, get, { left, right, bottom, height, back, depth, seed }) {
+  let state = seed;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  let x = left + .006;
+  while (x < right - .03) {
+    if (random() < .08) { x += .04 + random() * .05; continue; }
+    if (random() < .1) {
+      // 눕혀 쌓은 책 몇 권
+      const width = .2 + random() * .05;
+      if (x + width > right) break;
+      let y = bottom;
+      for (let i = 0, count = 3 + Math.floor(random() * 3); i < count; i++) {
+        const thick = .018 + random() * .02, deep = depth * (.72 + random() * .2);
+        part.box(get(bookColors[Math.floor(random() * bookColors.length)], 'paint'), x + width / 2, y + thick / 2, back + deep / 2, width - random() * .03, thick, deep, .002);
+        y += thick;
+      }
+      x += width + .01;
+      continue;
+    }
+    const thick = .018 + random() * .03, tall = height * (.62 + random() * .3), deep = depth * (.7 + random() * .25);
+    if (x + thick > right) break;
+    part.box(get(bookColors[Math.floor(random() * bookColors.length)], 'paint'), x + thick / 2, bottom + tall / 2, back + deep / 2, thick - .001, tall, deep, .002);
+    x += thick;
+  }
+}
+
+function shelf(part, { w, d, h, color, model, get, bodyFinish = 'paint', withBooks }) {
+  const paint = get(color, bodyFinish), inside = get(shade(color, .86), bodyFinish);
   const open = model !== 'billy', t = open ? .037 : .018, kick = open ? 0 : .075;
   for (const x of [-1, 1]) part.box(paint, x * (w - t) / 2, h / 2, 0, t, h, d);
   for (const y of [kick + t / 2, h - t / 2]) part.box(paint, 0, y, 0, w - 2 * t, t, d);
   if (open) {
-    part.box(paint, 0, h / 2, 0, .016, h - 2 * t, d);
-    for (const x of [-1, 1]) part.box(paint, x * (w - 2 * t + .016) / 4, h / 2, 0, (w - 2 * t - .016) / 2, .016, d);
+    // 칼락스는 약 33 cm 정사각 칸. 77 × 77은 2 × 2칸, 눕힌 147 × 77은 4 × 2칸이 된다.
+    const iw = w - 2 * t, ih = h - 2 * t, divider = .016;
+    const cols = Math.max(1, Math.round(iw / .35)), rows = Math.max(1, Math.round(ih / .35));
+    const px = (iw + divider) / cols, py = (ih + divider) / rows;
+    for (let i = 1; i < cols; i++) part.box(paint, -iw / 2 + i * px - divider / 2, h / 2, 0, divider, ih, d);
+    for (let j = 1; j < rows; j++) part.box(paint, 0, t + j * py - divider / 2, 0, iw, divider, d);
+    if (!withBooks) return;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const index = r * cols + c;
+      if (index % 5 === 3) continue;  // 몇 칸은 비워 소품 자리로 둔다.
+      const left = -iw / 2 + c * px;
+      books(part, get, { left, right: left + px - divider, bottom: t + r * py, height: py - divider - .02,
+        back: -d / 2 + .012, depth: d - .07, seed: 211 + index * 97 });
+    }
     return;
   }
   part.box(inside, 0, h / 2, -d / 2 + .004, w - 2 * t, h - 2 * t, .008);
   part.box(paint, 0, kick / 2, d / 2 - .024, w - 2 * t, kick, .016);
-  for (let i = 1; i <= 5; i++) part.box(paint, 0, kick + t / 2 + (h - kick - t) * i / 6, .002, w - 2 * t - .002, t, d - .018);
+  // 202 cm 빌리는 여섯 칸, 106 cm 빌리는 세 칸. 칸 높이가 약 32 cm가 되도록 선반 수를 정한다.
+  const rows = Math.max(1, Math.round((h - kick - t) / .32)), pitch = (h - kick - t) / rows;
+  for (let i = 1; i < rows; i++) part.box(paint, 0, kick + t / 2 + pitch * i, .002, w - 2 * t - .002, t, d - .018);
+  if (!withBooks) return;
+  for (let i = 0; i < rows; i++) {
+    books(part, get, { left: -w / 2 + t, right: w / 2 - t, bottom: kick + t + pitch * i, height: pitch - t - .025,
+      back: -d / 2 + .009, depth: d - .05, seed: 97 + i * 131 });
+  }
+}
+
+// 스탠드 위의 2웨이 북쉘프 스피커. 앞면 중앙에 동축 드라이버가 있다.
+function speaker(part, { w, d, h, color, get, cabinet = [200, 278, 302] }) {
+  const [cw, cd, ch] = cabinet.map(value => value / 1000);
+  const body = get(color, 'satin'), metal = get('#2a2b2c', 'metal'), cone = get('#b5793f', 'satin');
+  const dark = get('#151617', 'rubber'), standHeight = h - ch;
+  if (standHeight > .05) {
+    part.box(metal, 0, .006, 0, w, .012, d, .004);
+    for (const side of [-1, 1]) part.box(metal, side * .045, standHeight / 2, -.02, .036, standHeight - .02, .036, .006);
+    part.box(metal, 0, standHeight - .005, 0, cw * .9, .01, cd * .8, .003);
+  }
+  part.box(body, 0, standHeight + ch / 2, 0, cw, ch, cd, .02);
+  const front = cd / 2, cy = standHeight + ch * .5;
+  part.put(dark, new THREE.CylinderGeometry(cw * .4, cw * .4, .006, 40).rotateX(Math.PI / 2), 0, cy, front + .001);
+  part.put(cone, new THREE.CylinderGeometry(cw * .34, cw * .3, .012, 40).rotateX(Math.PI / 2), 0, cy, front + .003);
+  part.put(metal, new THREE.SphereGeometry(cw * .085, 20, 12).scale(1, 1, .6), 0, cy, front + .006);
+  part.put(dark, new THREE.CylinderGeometry(cw * .07, cw * .07, .004, 24).rotateX(Math.PI / 2), 0, standHeight + ch * .12, front + .001);
+}
+
+// 선반 위 벽에 살짝 기대어 세운 액자. 아래 앞모서리를 축으로 뒤로 6° 기운다.
+function art(part, { w, d, h, color, get, palette = ['#e9e0cd', '#c58a4a', '#6f7d4f', '#2f3a3a'] }) {
+  const lean = -.1, frame = get(color, color === '#2b2b2b' ? 'satin' : 'wood'), mat = get('#f4efe4', 'paint');
+  const t = .028, border = .035, front = d / 2 - t / 2;
+  function piece(material, x, y, z, width, height, depth) {
+    const cy = y * Math.cos(lean) - z * Math.sin(lean), cz = y * Math.sin(lean) + z * Math.cos(lean);
+    part.put(material, new THREE.BoxGeometry(width, height, depth), x, cy, cz, lean);
+  }
+  const height = h / Math.cos(lean) - .01;
+  for (const side of [-1, 1]) {
+    piece(frame, side * (w - border) / 2, height / 2, front, border, height, t);
+    piece(frame, 0, side < 0 ? border / 2 : height - border / 2, front, w - 2 * border, border, t);
+  }
+  piece(mat, 0, height / 2, front - .004, w - 2 * border, height - 2 * border, .006);
+  const [paper, ...blocks] = palette, iw = w - 2 * border - .09, ih = height - 2 * border - .11;
+  piece(get(paper, 'paint'), 0, height / 2, front - .0005, iw, ih, .002);
+  const shapes = [[-.18, .2, .42, .34], [.16, -.06, .36, .5], [-.05, -.27, .62, .16]];
+  blocks.forEach((color, index) => {
+    const [x, y, sw, sh] = shapes[index % shapes.length];
+    piece(get(color, 'paint'), x * iw, height / 2 + y * ih, front + .0008 + index * .0004, sw * iw, sh * ih, .001);
+  });
+}
+
+// 테라코타 화분에 심은 올리브나무. 가는 줄기 위로 작은 잎 덩어리를 흩어 둔다.
+function plant(part, { color, get }) {
+  const pot = get('#b7714c', 'paint'), soil = get('#3d2f25', 'rubber'), bark = get('#7a6a55', 'wood');
+  const leaves = [get(color, 'rubber'), get(shade(color, 1.18), 'rubber'), get(shade(color, .82), 'rubber')];
+  part.put(pot, turnedProfile([[0, 0], [.17, 0], [.2, .04], [.23, .42], [.245, .44], [.245, .46], [.215, .46], [.2, .43], [0, .43]]), 0, 0, 0);
+  part.put(soil, new THREE.CylinderGeometry(.205, .205, .01, 32), 0, .425, 0);
+  const trunk = [[0, .43, 0], [.02, .8, .01], [-.01, 1.05, -.01]];
+  part.leg(bark, trunk[0], trunk[1], .026, .02);
+  part.leg(bark, trunk[1], trunk[2], .02, .015);
+  part.leg(bark, trunk[1], [.12, 1.12, .05], .013, .009);
+  part.leg(bark, trunk[2], [-.1, 1.3, -.06], .012, .008);
+  let state = 7;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 46; i++) {
+    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * .25, y = 1.02 + random() * .62;
+    const size = .07 + random() * .06, taper = 1 - Math.max(0, y - 1.35) * 1.3;
+    part.put(leaves[i % 3], new THREE.IcosahedronGeometry(size, 1).scale(1.25, .8, 1.1),
+      Math.cos(a) * r * taper, y, Math.sin(a) * r * taper, random() * .6, random() * 3);
+  }
+}
+
+// 가장자리를 살짝 눌러 둥글린 울 러그.
+function rug(part, { w, d, h, color, get }) {
+  part.box(get(color, 'fabric'), 0, h / 2, 0, w, h, d, Math.min(h / 2, .005));
+  part.box(get(shade(color, .9), 'fabric'), 0, h + .0004, 0, w - .12, .0008, d - .12, .0003);
 }
 
 function drawers(part, { w, d, h, color, get }) {
@@ -239,7 +385,12 @@ function drawers(part, { w, d, h, color, get }) {
   }
 }
 
-const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp };
+const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp, speaker, rug, art, plant };
+const productDesigns = {
+  stenared,
+  'bespoke-kitchen-fit': kitchenFit, 'bespoke-onebody': onebody, 'bespoke-steam': jetBot,
+  'bespoke-dishwasher': bespokeDishwasher, [fridgeSetId]: bespokeFridgeSet,
+};
 const referenceSizes = new Map();
 for (const product of Object.values(products)) {
   if (!referenceSizes.has(product.type)) referenceSizes.set(product.type, product.size);
@@ -248,29 +399,52 @@ for (const product of Object.values(products)) {
 export function makeFurnitureModels() {
   let materials;
   const templates = new Map();
+  const doorsByInstance = new Map();
+  function release(root) {
+    const doors = doorsByInstance.get(root);
+    if (!doors) return;
+    for (const material of doors) material.dispose();
+    doorsByInstance.delete(root);
+  }
   return {
     create(item) {
-      const build = builders[item.type];
+      const product = productOf(item);
+      const build = productDesigns[product?.model] ?? builders[item.type];
       if (!build) return undefined;
-      const product = productOf(item), key = product ? item.productId : item.type;
+      const key = product ? item.productId : item.type;
       if (!templates.has(key)) {
         materials ??= makeFurnitureMaterials();
         const [w, d, h] = (product?.size ?? referenceSizes.get(item.type)).map(value => value / 1000);
         const part = furnitureParts();
-        build(part, { w, d, h, color: furnishingColor(item), model: product?.model, get: materials.get });
-        templates.set(key, part.finish());
+        const model = build(part, { w, d, h, color: furnishingColor(item), model: product?.model,
+          bodyFinish: product?.bodyFinish, frame: product?.frameColor, withBooks: product?.books, cabinet: product?.cabinet, palette: product?.art,
+          get: materials.get, label: materials.label });
+        templates.set(key, model ?? part.finish());
       }
-      return templates.get(key).clone();
+      const root = templates.get(key).clone();
+      if (build === onebody) fitOnebodyDoors(root, item, product.size);
+      if (build === bespokeFridgeSet) {
+        const doors = makeDoorMaterials(root);
+        doorsByInstance.set(root, doors);
+        setDoorColors(doors, item);
+      }
+      return root;
     },
+    updateDoorColors(root, item) {
+      const doors = doorsByInstance.get(root);
+      if (doors) setDoorColors(doors, item);
+    },
+    release,
     setLightOn(root, on) {
       for (const mesh of root.children) {
         if (mesh.isMesh) mesh.material = materials.powered(mesh.material, on);
       }
     },
     dispose() {
-      for (const template of templates.values()) {
-        for (const mesh of template.children) mesh.geometry.dispose();
-      }
+      for (const root of doorsByInstance.keys()) release(root);
+      const geometries = new Set();
+      for (const template of templates.values()) template.traverse(node => { if (node.isMesh) geometries.add(node.geometry); });
+      for (const geometry of geometries) geometry.dispose();
       templates.clear();
       materials?.dispose();
     },

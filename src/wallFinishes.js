@@ -1,25 +1,8 @@
 import * as THREE from 'three';
 import { rooms, structure } from './floorPlan84b.js';
-import { roomFinishes } from './finishSchedule84b.js';
+import { roomWallEdges, skirtingHeight, wallFaceSpan } from './roomWallFaces.js';
 
-// Intersect room edges with solid wall faces. Open doorways, windows and the open
-// kitchen/living boundary have no supporting face and receive no cladding.
-const edges = rooms.filter(room => room.surface !== 'bath').flatMap(room => {
-  const { wall, skirt } = roomFinishes(room);
-  return room.boundary.map(([x, z], i) => {
-    const [endX, endZ] = room.boundary[(i + 1) % room.boundary.length];
-    const alongX = z === endZ;
-    const start = alongX ? x : z;
-    const end = alongX ? endX : endZ;
-    const direction = Math.sign(end - start);
-    const fixed = alongX ? z : x;
-    let finish = wall;
-    // The schedule does not mark an elevation. Use the TV-console side of the furnished plan.
-    if (room.id === 'living' && !alongX && direction > 0) finish = 'art';
-    if (room.id === 'kitchen' && ((!alongX && fixed === 10.249) || (alongX && fixed === 10.471))) finish = 'kitchen';
-    return { alongX, fixed, direction, start: Math.min(start, end), end: Math.max(start, end), finish, skirt };
-  });
-});
+const edges = rooms.filter(room => room.surface !== 'bath').flatMap(roomWallEdges);
 
 export function makeWallCladding(model, materials) {
   const lower = new Map(), upper = new Map();
@@ -42,14 +25,13 @@ export function makeWallCladding(model, materials) {
     index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
 
-  function addWall([x1, z1, x2, z2], bottom, top) {
+  function addWall(rect, bottom, top) {
     for (const edge of edges) {
-      const { alongX, fixed, direction, start, end, finish, skirt } = edge;
-      const face = alongX ? (direction > 0 ? z2 : z1) : (direction > 0 ? x1 : x2);
-      if (Math.abs(fixed - face) > .0001) continue;
-      const left = Math.max(start, alongX ? x1 : z1), right = Math.min(end, alongX ? x2 : z2);
-      if (right <= left) continue;
-      const skirtHeight = skirt === 'entryStone' || skirt === 'balconySkirt' ? .10 : .072;
+      const span = wallFaceSpan(edge, rect);
+      if (!span) continue;
+      const [left, right] = span;
+      const { finish, skirt } = edge;
+      const skirtHeight = skirtingHeight(skirt);
       panel(lower, edge, left, right, bottom, Math.min(top, skirtHeight - .003), skirt, .008);
       panel(lower, edge, left, right, Math.max(bottom, skirtHeight - .003), Math.min(top, skirtHeight), skirt, .008, .0015);
       panel(lower, edge, left, right, Math.max(bottom, skirtHeight), Math.min(top, structure.cutHeight), finish, .0015);

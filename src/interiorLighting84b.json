@@ -1,0 +1,13 @@
+{
+  "colors": {
+    "daylight": "#fff6eb",
+    "sunlight": "#ffe4c2",
+    "ceiling": "#ffd1a3",
+    "bathCeiling": "#ffe5cb",
+    "task": "#ffdab0",
+    "diffuser": "#fff0d8",
+    "skyBounce": "#ffecd6",
+    "floorBounce": "#f4caa4"
+  },
+  "kitchenDownlights": [[6.05, 9.12], [8.05, 9.12], [9.48, 9.12]]
+}

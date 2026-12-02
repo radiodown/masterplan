@@ -1,36 +1,5 @@
 import * as THREE from 'three';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { showerScreenLayout } from './floorPlan84b.js';
-
-// 고정 유리에는 비스듬히 볼수록 세면대와 조명이 또렷하게 비칩니다.
-const screenShader = {
-  name: 'ShowerGlassReflection',
-  uniforms: Reflector.ReflectorShader.uniforms,
-  vertexShader: `
-    uniform mat4 textureMatrix;
-    varying vec4 projected;
-    varying vec3 toEye;
-    varying vec3 faceNormal;
-    void main() {
-      vec4 eyePosition = modelViewMatrix * vec4(position, 1.0);
-      projected = textureMatrix * vec4(position, 1.0);
-      toEye = -eyePosition.xyz;
-      faceNormal = normalize(normalMatrix * normal);
-      gl_Position = projectionMatrix * eyePosition;
-    }`,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    varying vec4 projected;
-    varying vec3 toEye;
-    varying vec3 faceNormal;
-    void main() {
-      float facing = clamp(dot(normalize(toEye), normalize(faceNormal)), 0.0, 1.0);
-      float reflection = 0.078 + 0.83 * pow(1.0 - facing, 2.8);
-      gl_FragColor = vec4(texture2DProj(tDiffuse, projected).rgb, reflection);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-};
 
 function rainSprayPlate() {
   const half = .126;
@@ -73,14 +42,6 @@ export function addShowerEnclosure(room, plan, finishes, { mesh, block, rounded,
   fixed.add(block([start, -.009, end, .009], .031, .049, satin));
   fixed.add(block([start, -.007, end, .007], top - .009, top + .001, chrome));
   fixed.add(rounded([end - .004, -.006, end + .004, .006], bottom, top, .002, chrome));
-  const reflection = new Reflector(new THREE.PlaneGeometry(end - start, top - bottom), {
-    shader: screenShader, textureWidth: 512, textureHeight: 512, clipBias: .001, multisample: 0,
-  });
-  reflection.position.set((start + end) / 2, (bottom + top) / 2, .0045);
-  reflection.material.transparent = true;
-  reflection.material.depthWrite = false;
-  reflection.renderOrder = 1;
-  fixed.add(reflection);
 
   for (const y of [.36, 1.84]) {
     fixed.add(rounded([width - .013, -.035, width, .035], y - .048, y + .048, .003, satin));
@@ -145,5 +106,4 @@ export function addShowerEnclosure(room, plan, finishes, { mesh, block, rounded,
   rounded([wallX, .090, wallX + .023, .131], shelfY - .012, shelfY + .009, .003, chrome);
   rounded([wallX + .09, 0, wallX + .131, .023], shelfY - .012, shelfY + .009, .003, chrome);
   floorDrain(wallX + .23, .65, shadow, satin);
-  return reflection;
 }

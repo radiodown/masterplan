@@ -1,3 +1,5 @@
+import { fridgeColumns, fridgeSetId, fridgeSetSize } from './bespokeColumns.js';
+
 export const furnishingTypes = {
   sofa: { name: '소파', color: '#728b78' },
   bed: { name: '침대', color: '#b39a77' },
@@ -12,6 +14,11 @@ export const furnishingTypes = {
   fridge: { name: '냉장고', color: '#839699' },
   laundry: { name: '세탁·건조기', color: '#b6a692' },
   robot: { name: '로봇청소기', color: '#bbb0a3' },
+  dishwasher: { name: '식기세척기', color: '#e7e7e4' },
+  speaker: { name: '스피커', color: '#34363a' },
+  rug: { name: '러그', color: '#cfc0a3' },
+  art: { name: '액자', color: '#c9a46a' },
+  plant: { name: '화분', color: '#6f7d4f' },
   custom: { name: '사용자 가구', color: '#a88979' },
 };
 
@@ -32,8 +39,13 @@ export const products = {
     finish: '화이트 · 150 × 200 cm 매트리스용', url: 'https://www.ikea.com/kr/ko/p/malm-bed-frame-high-white-s89005264/',
   },
   '803.657.17': {
-    brand: 'IKEA', type: 'table', model: 'lisabo', name: '리사보 4인 식탁', size: [1400, 780, 740], color: '#c6a375',
+    brand: 'IKEA', type: 'table', model: 'lisabo', listed: false, name: '리사보 4인 식탁', size: [1400, 780, 740], color: '#c6a375',
     finish: '물푸레무늬목', url: 'https://www.ikea.com/kr/ko/p/lisabo-table-ash-veneer-80365717/',
+  },
+  '604.678.87': {
+    brand: 'IKEA', type: 'table', model: 'stenared', name: '스테나레드 4인 식탁', size: [1400, 750, 740], color: '#f1efeb',
+    finish: '스톤 효과 석영 상판 · 투명 래커 마감 대나무 프레임',
+    url: 'https://www.ikea.com/kr/ko/p/stenared-dining-table-stone-effect-quartz-bamboo-60467887/',
   },
   '704.499.06': {
     brand: 'IKEA', type: 'table', model: 'lack', name: '라크 커피테이블', size: [900, 550, 450], color: '#f0ebe2',
@@ -93,12 +105,83 @@ export const products = {
     brand: 'Artemide', type: 'lamp', model: 'castore', name: '카스토레 25 펜던트', size: [250, 250, 720], color: '#f4ede0',
     mount: 'ceiling', maxDrop: 2220, finish: 'Castore 25 · 화이트 블로운 글라스', url: 'https://www.artemide.com/en/subfamily/24759/castore-sospensione',
   },
+  // 서재형 거실 프리셋. 실제 제품은 공식 치수를, '제안' 품목은 추천 크기를 기록합니다.
+  '604.927.83': {
+    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', bodyFinish: 'wood', books: true,
+    name: '빌리 책장 · 오크무늬', size: [800, 280, 2020], color: '#b38b5f',
+    finish: '오크무늬 · 높이 연장 없이 2.3 m 천장에 맞춤', url: 'https://www.ikea.com/kr/ko/search/?q=billy%20oak',
+  },
+  '904.773.85': {
+    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', bodyFinish: 'wood', books: true,
+    name: '빌리 낮은 책장 · 오크무늬', size: [800, 280, 1060], color: '#b38b5f',
+    finish: '오크무늬 · 조절 선반 2개 · 위에 스피커를 올림', url: 'https://www.ikea.com/kr/ko/search/?q=billy%20oak',
+  },
+  '603.958.76': {
+    brand: 'IKEA', collection: 'library', type: 'shelf', model: 'kallax', bodyFinish: 'wood', books: true,
+    name: '칼락스 2단 책장 · 오크무늬', size: [1470, 390, 770], color: '#b9925f',
+    finish: '오크무늬 · 77 × 147 cm 유닛을 가로로 눕혀 2단 4칸', url: 'https://www.ikea.com/kr/ko/search/?q=kallax%20oak',
+  },
+  LS50META: {
+    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor', name: 'KEF LS50 Meta',
+    size: [200, 278, 302], color: '#2f3133', cabinet: [200, 278, 302], mount: 'surface', baseDiameter: 200,
+    finish: '카본 블랙 · 책장이나 상판 위에 올림', url: 'https://us.kef.com/products/ls50-meta',
+  },
+  'LS50META-STAND': {
+    brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor-stand', name: 'KEF LS50 Meta + 스탠드',
+    size: [240, 300, 1002], color: '#2f3133', cabinet: [200, 278, 302],
+    finish: '카본 블랙 · 스피커 200 × 278 × 302 mm · 스탠드 700 mm', url: 'https://us.kef.com/products/ls50-meta',
+  },
+  'library-sofa': {
+    brand: '제안', collection: 'library', type: 'sofa', model: 'lowback', bodyFinish: 'leather',
+    name: '코냑 가죽 로우백 3인 소파', size: [2300, 950, 760], color: '#8b5330',
+    finish: '제안 품목 · 천연가죽 코냑 · 등받이 높이 760 mm',
+  },
+  'library-table': {
+    brand: '제안', collection: 'library', type: 'table', model: 'walnut', name: '월넛 원목 커피테이블',
+    size: [1200, 600, 420], color: '#5f4130', finish: '제안 품목 · 월넛 오일 마감',
+  },
+  'library-lounge': {
+    brand: '제안', collection: 'library', type: 'chair', model: 'poang', bodyFinish: 'leather', frameColor: '#6a4a33',
+    name: '가죽 라운지 체어', size: [680, 830, 1000], color: '#4e3426', finish: '제안 품목 · 월넛 프레임 · 다크 브라운 가죽',
+  },
+  'library-ottoman': {
+    brand: '제안', collection: 'library', type: 'chair', model: 'ottoman', bodyFinish: 'leather', frameColor: '#6a4a33',
+    name: '가죽 오토만', size: [560, 450, 420], color: '#4e3426', finish: '제안 품목 · 라운지 체어와 같은 가죽',
+  },
+  'library-reading-lamp': {
+    brand: '제안', collection: 'library', type: 'lamp', model: 'reading-arm', mount: 'floor', name: '브라스 리딩 플로어 램프',
+    size: [540, 280, 1340], color: '#b08d57', baseOffsetX: -130,
+    finish: '제안 품목 · 브라스 · 아래로 비추는 갓 · 2700K',
+  },
+  'library-art-large': {
+    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', mount: 'surface', name: '기대어 두는 액자 · 대',
+    size: [700, 70, 900], color: '#5f4130', art: ['#e9e0cd', '#c58a4a', '#6f7d4f', '#2f3a3a'],
+    finish: '제안 품목 · 월넛 프레임 · 추상화 프린트',
+  },
+  'library-art-small': {
+    brand: '제안', collection: 'library', type: 'art', model: 'leaning-frame', mount: 'surface', name: '기대어 두는 액자 · 소',
+    size: [500, 60, 650], color: '#2b2b2b', art: ['#efe8da', '#8b5330', '#cdbd9f', '#3d4a5c'],
+    finish: '제안 품목 · 블랙 프레임 · 드로잉 프린트',
+  },
+  'library-olive': {
+    brand: '제안', collection: 'library', type: 'plant', model: 'olive-tree', name: '올리브나무 화분',
+    size: [600, 600, 1700], color: '#6f7d4f', finish: '제안 품목 · 테라코타 화분 · 높이 1.7 m',
+  },
+  'library-rug': {
+    brand: '제안', collection: 'library', type: 'rug', model: 'wool', name: '울 러그 200 × 300',
+    size: [3000, 2000, 12], color: '#cdbd9f', finish: '제안 품목 · 오트밀 울 · 소파 앞다리만 올림',
+  },
+  [fridgeSetId]: {
+    brand: '삼성전자', type: 'fridge', model: fridgeSetId, name: '비스포크 1도어 3종 세트',
+    size: fridgeSetSize, color: fridgeColumns[0].color, finish: '냉장 · 냉동 · 김치', columns: fridgeColumns,
+    url: 'https://www.samsung.com/sec/kimchi-refrigerators/',
+  },
   RF60DB9KF201: {
-    brand: '삼성전자', type: 'fridge', name: '비스포크 키친핏 615L', size: [912, 683, 1853], color: '#e6e3da',
+    brand: '삼성전자', type: 'fridge', model: 'bespoke-kitchen-fit', name: '비스포크 키친핏 615L', size: [912, 683, 1853], color: '#e6e3da',
     finish: '코타 화이트 · 본체 규격', url: 'https://www.samsung.com/sec/support/model/RF60DB9KF201/',
   },
   RF85C90F101: {
-    brand: '삼성전자', type: 'fridge', name: '비스포크 4도어 875L', size: [912, 930, 1853], color: '#e6e3da',
+    brand: '삼성전자', type: 'fridge', listed: false, name: '비스포크 4도어 875L', size: [912, 930, 1853], color: '#e6e3da',
     finish: '코타 화이트 · 프리스탠딩', url: 'https://www.samsung.com/sec/support/model/RF85C90F101/',
   },
   WF25CB8890BB: {
@@ -113,13 +196,22 @@ export const products = {
     brand: '삼성전자', type: 'laundry', listed: false, tower: true, name: '비스포크 AI 원바디 25/22kg', size: [686, 875, 1890], color: '#aa9f92',
     finish: '그레이지 · 직렬 구성', url: 'https://www.samsung.com/sec/support/model/WF2522HDEEE/',
   },
+  WH90F2522BBHW: {
+    brand: '삼성전자', type: 'laundry', model: 'bespoke-onebody', tower: true, name: '비스포크 AI 원바디 25/22kg · 화이트', size: [686, 875, 1890], color: '#f4f4f3',
+    bodyFinish: 'powderCoat', finish: '화이트 · 177.8 mm LCD · 상하 결합형', url: 'https://www.samsung.com/sec/support/model/WH90F2522BBHW/',
+  },
   WH90F2522AAHS: {
-    brand: '삼성전자', type: 'laundry', tower: true, name: '비스포크 AI 원바디 25/22kg', size: [686, 875, 1890], color: '#545757',
+    brand: '삼성전자', type: 'laundry', model: 'bespoke-onebody', tower: true, name: '비스포크 AI 원바디 25/22kg · 다크스틸', size: [686, 875, 1890], color: '#545757',
     finish: '다크스틸 · 177.8 mm LCD · 상하 결합형', url: 'https://www.samsung.com/sec/support/model/WH90F2522AAHS/',
   },
   VR7MD97716G: {
-    brand: '삼성전자', type: 'robot', name: '비스포크 AI 스팀', size: [445, 510, 547], color: '#b8aca0',
+    brand: '삼성전자', type: 'robot', model: 'bespoke-steam', name: '비스포크 AI 스팀', size: [445, 510, 547], color: '#b8aca0',
     finish: '새틴 그레이지 · 본체와 스테이션 포함', url: 'https://www.samsung.com/sec/support/model/VR7MD97716G/',
+  },
+  DW90F79P1USWS: {
+    brand: '삼성전자', type: 'dishwasher', model: 'bespoke-dishwasher', name: '비스포크 AI 식기세척기 빌트인 14인용',
+    size: [595, 572, 815], color: '#e7e7e4', finish: '새틴 화이트 · 컵 맞춤 세척',
+    url: 'https://www.samsung.com/sec/dishwashers/built-in-dw90f79p1usws-d2c/DW90F79P1USWS/',
   },
 };
 

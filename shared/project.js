@@ -34,7 +34,7 @@ export const DEFAULT_EXPENSES = [
 export const HOME_ITEM_CATEGORIES = { appliance: '가전', furniture: '가구' };
 export const DEFAULT_HOME_ITEMS = [
   { id: 'refrigerator', name: '냉장고', category: 'appliance' },
-  { id: 'washer', name: '세탁기', category: 'appliance' },
+  { id: 'washer', name: '삼성 비스포크 AI 원바디 세탁기 25kg (화이트 · WF90F25BBW)', category: 'appliance' },
   { id: 'dryer', name: '건조기', category: 'appliance' },
   { id: 'robot-vacuum', name: '로봇청소기', category: 'appliance' },
   { id: 'bed', name: '침대', category: 'furniture' },
@@ -66,11 +66,13 @@ export const MAX_PRIVATE_LOAN_AMOUNT = TRANCHES.slice(0, 3).reduce((total, { amo
 export const PURCHASE_DEPOSIT = CONTRACT_PAYMENTS.reduce((total, { amount, category }) =>
   category === 'purchase' ? total + amount : total, 0);
 
+export const INDUCTION_OPTION = { id: 'induction', title: 'LG 인덕션(검정색)', amount: 105, category: 'option' };
+
 export const CLOSING_PAYMENTS = [
   { id: 'balance', title: '분양 잔금', amount: PURCHASE_PRICE - PURCHASE_DEPOSIT - INTERIM_PRINCIPAL, category: 'purchase' },
   { id: 'extension', title: '발코니 확장 잔금', amount: 1530, category: 'option' },
   { id: 'air-conditioner', title: '에어컨', amount: 782, category: 'option' },
-  { id: 'induction', title: '인덕션', amount: 105, category: 'option' },
+  INDUCTION_OPTION,
   { id: 'ventilation', title: '힘펠', amount: 110, category: 'option' },
   { id: 'tax', title: '예상 취득세', amount: REFERENCE_TAX, category: 'other' },
 ].map((payment) => ({ ...payment, date: MOVE_IN }));

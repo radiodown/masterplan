@@ -13,12 +13,32 @@ export const architecturalDrawing = { building: '216동', floor: '지상 2층', 
 // 전달받은 실내 바닥 마감면부터 천장 마감면까지의 높이(미터).
 export const interiorCeilingHeight = 2.3;
 
+// 다용도실 북쪽 벽 앞에 두고 도어는 주방 쪽으로 연다. 중심 좌표는 mm.
+export const utilityWasher = { productId: 'WH90F2522BBHW', pose: { x: 9820, z: 6200, rotation: 0 } };
+
 export function floorSurfaceHeight(room) {
   return room?.surface ? .015 : .006;
 }
 
 export const publishedExclusiveArea = 84.8855;
 export const areaReviewDrawings = { basic: 'A1-1207', expanded: 'A1-1208' };
+
+// A1-1208 확장형 파우더룸 서쪽 벽. 상판의 폭·깊이는 평면도 비례, 높이와 선반은 입체도 기준 추정값입니다.
+const vanityWallX = .128, vanityBackZ = 9.223;
+const vanityFrontX = vanityWallX + .470, vanityEndZ = vanityBackZ + 1.150, vanityShelfEndZ = vanityBackZ + .165;
+const mirrorStartZ = vanityShelfEndZ + .055, mirrorEndZ = vanityEndZ - .055, mirrorX = vanityWallX + .019;
+const mirrorBottom = floorSurfaceHeight() + .786, vanityUpperTop = floorSurfaceHeight() + 1.94;
+export const powderVanity = {
+  counter: [vanityWallX, vanityBackZ, vanityFrontX, vanityEndZ],
+  plinth: [vanityWallX, vanityBackZ + .012, vanityFrontX - .055, vanityEndZ - .012],
+  shelves: [vanityWallX, vanityBackZ, vanityWallX + .435, vanityShelfEndZ],
+  mirror: [vanityWallX, mirrorStartZ, mirrorX, mirrorEndZ],
+  top: floorSurfaceHeight() + .75, mirrorBottom, upperTop: vanityUpperTop,
+  mirrorLight: {
+    x: mirrorX + .002, centersZ: [mirrorStartZ + .032, mirrorEndZ - .032], width: .016,
+    bottom: mirrorBottom + .032, top: vanityUpperTop - .032, color: 0xfff8ef,
+  },
+};
 
 export const outline = [
   [3.555, -.125], [8.355, -.125], [8.355, 5.27], [10.675, 5.27],
@@ -60,6 +80,19 @@ const entryCorridorX = 3.959;
 const entryReturnX = 3.851;
 const entryReturnZ = 5.25;
 
+// A1-1208에서 현관 북쪽의 신발장은 공용욕실 벽과 현관 턱 사이에 들어간다.
+const shoeLeft = 1.972, shoeBack = 4.855;
+const shoeStile = .018, shoeDoorWidth = (entryReturnX - shoeLeft - 2 * shoeStile) / 4;
+export const shoeCabinet = {
+  rect: [shoeLeft, shoeBack, entryReturnX, entryReturnZ],
+  bottom: floorSurfaceHeight({ surface: 'entry' }) + .075, top: interiorCeilingHeight - .028,
+  panels: Array.from({ length: 4 }, (_, index) => {
+    const left = shoeLeft + shoeStile + index * shoeDoorWidth;
+    const startGap = index === 2 ? .0045 : .0025, endGap = index === 1 ? .0045 : .0025;
+    return [left + startGap, entryReturnZ - .019, left + shoeDoorWidth - endGap, entryReturnZ];
+  }),
+};
+
 // A2-1602의 욕실 마감선. 두 욕실은 급수 기구가 붙는 벽과 출입구의 방향이 서로 반대입니다.
 export const bathrooms = {
   'shared-bath': {
@@ -88,6 +121,8 @@ function bathroomBoundary({ plumbingX, wetWallX, oppositeX, backZ, stepZ, entryZ
     [plumbingX, entryZ], [plumbingX, stepZ], [wetWallX, stepZ]];
 }
 
+export const primaryBedroomLivingWall = [3.734, 11.485, 3.956, 13.76];
+
 export const interiorWalls = [
   // 공용욕실과 현관
   [1.972, 2.229, 3.921, 2.315], [1.972, 2.315, 2.191, 3.216],
@@ -107,7 +142,7 @@ export const interiorWalls = [
   [3.607, 7.909, 3.934, 8.811], [3.705, 8.811, 3.934, 10.309],
   [.124, 9.061, .6, 9.214], [1.46, 9.061, 1.965, 9.214],
   [1.965, 10.309, 3.734, 10.449], [3.734, 10.309, 3.934, 10.449],
-  [.124, 10.385, 1.04, 10.449], [3.734, 11.485, 3.956, 13.76],
+  [.124, 10.385, 1.04, 10.449], primaryBedroomLivingWall,
   // 발코니와 실외기실
   [-.041, 13.76, 1.835, 14.189], [1.559, 14.856, 1.835, 15.189],
   [3.705, 13.76, 3.956, 15.084],
@@ -115,36 +150,70 @@ export const interiorWalls = [
 
 // A1-1208의 두 욕실문은 WPD 7.5×22이며 안으로 열려 입구 벽과 나란해집니다.
 export const doors = [
-  { rect: [1.62, 5.255, 1.972, 6.365], hinge: 'end', swing: -1, entrance: true },
-  { rect: [3.689, 3.955, 3.921, 4.715], hinge: 'end', swing: -1, bathroom: 'shared-bath' },
-  { rect: [3.921, 3.616, 4.89, 3.695], hinge: 'start', swing: -1 },
-  { rect: [5.029, 5.321, 5.131, 6.245], hinge: 'end', swing: 1 },
-  { rect: [5.029, 6.66, 5.131, 7.46], hinge: 'end', swing: 1 },
-  { rect: [6.601, 6.245, 7.465, 6.347], hinge: 'end', swing: 1 },
-  { rect: [8.55, 7.522, 9.43, 7.76], hinge: 'start', swing: -1 },
-  { rect: [2.11, 6.439, 2.96, 6.566], hinge: 'start', swing: 1 },
-  { rect: [1.965, 9.56, 2.105, 10.309], hinge: 'end', swing: 1, bathroom: 'primary-bath' },
-  { rect: [3.734, 10.449, 3.956, 11.485], hinge: 'start', swing: 1 },
-  { rect: [1.559, 14.189, 1.835, 14.856], hinge: 'start', swing: 1 },
+  { id: 'entry', rect: [1.62, 5.255, 1.972, 6.365], hinge: 'end', swing: -1, entrance: true },
+  { id: 'shared-bath', rect: [3.689, 3.955, 3.921, 4.715], hinge: 'end', swing: -1, bathroom: 'shared-bath' },
+  { id: 'bedroom-3', rect: [3.921, 3.616, 4.89, 3.695], hinge: 'start', swing: -1 },
+  { id: 'bedroom-2', rect: [5.029, 5.321, 5.131, 6.245], hinge: 'end', swing: 1 },
+  { id: 'pantry-2', rect: [5.029, 6.66, 5.131, 7.46], hinge: 'start', swing: 1, paired: true, roomId: 'pantry-2', name: '복도 팬트리 문' },
+  { id: 'bedroom-2-dressing', rect: [6.601, 6.245, 7.465, 6.347], hinge: 'start', swing: -1, paired: true, roomId: 'bedroom-2-dressing', name: '침실 2 드레스룸 문' },
+  { id: 'utility', rect: [8.55, 7.522, 9.43, 7.76], hinge: 'start', swing: -1 },
+  { id: 'pantry-1', rect: [2.11, 6.439, 2.96, 6.566], hinge: 'start', swing: -1, paired: true, roomId: 'pantry-1', name: '현관창고 문' },
+  { id: 'primary-bath', rect: [1.965, 9.56, 2.105, 10.309], hinge: 'end', swing: 1, bathroom: 'primary-bath' },
+  { id: 'bedroom-1', rect: [3.734, 10.449, 3.956, 11.485], hinge: 'start', swing: 1 },
+  { id: 'outdoor-unit', rect: [1.559, 14.189, 1.835, 14.856], hinge: 'start', swing: 1 },
 ];
 
-export function doorLeaf({ rect: [x1, z1, x2, z2], hinge, swing, bathroom }) {
+export function doorOpeningHeight({ bathroom, entrance, paired }) {
+  if (paired) return interiorCeilingHeight - .035;
+  return bathroom ? 2.2 : entrance ? 2.18 : 2.1;
+}
+
+export function doorLeaf({ rect: [x1, z1, x2, z2], hinge, swing, bathroom, paired }) {
   const alongX = x2 - x1 > z2 - z1;
   const frameWidth = .032;
   const direction = hinge === 'start' ? 1 : -1;
   const bath = bathrooms[bathroom];
-  const jamb = alongX ? (z1 + z2) / 2 : (x1 + x2) / 2;
-  const hingeAt = direction === 1 ? (alongX ? x1 : z1) + frameWidth : (alongX ? x2 : z2) - frameWidth;
+  const depth = paired ? .022 : .042;
+  const jambStart = alongX ? z1 : x1, jambEnd = alongX ? z2 : x2;
+  const jamb = paired ? jambStart + depth / 2 : (jambStart + jambEnd) / 2;
+  const inset = frameWidth + (paired ? depth / 2 : 0);
+  const hingeAt = direction === 1 ? (alongX ? x1 : z1) + inset : (alongX ? x2 : z2) - inset;
   const x = bath?.oppositeX ?? (alongX ? hingeAt : jamb);
   const z = bath ? bath.entryZ - .049 : (alongX ? jamb : hingeAt);
   const closedAngle = (alongX ? 0 : Math.PI / 2) + (direction === 1 ? 0 : Math.PI);
+  const clearWidth = (alongX ? x2 - x1 : z2 - z1) - 2 * inset;
   return {
-    alongX, frameWidth, x, z, closedAngle, openAngle: closedAngle + swing * (bath ? Math.PI / 2 : 1.09),
-    width: (alongX ? x2 - x1 : z2 - z1) - frameWidth * 2, depth: .042,
+    alongX, frameWidth, x, z, closedAngle, openAngle: closedAngle + swing * (bath || paired ? Math.PI / 2 : 1.09),
+    width: paired ? (clearWidth - .004) / 2 : clearWidth, depth,
   };
 }
 
+export function doorLeaves(door) {
+  const first = doorLeaf(door);
+  if (!door.paired) return [first];
+  return [first, doorLeaf({ ...door, hinge: door.hinge === 'start' ? 'end' : 'start', swing: -door.swing })];
+}
+
+export function doorFootprint({ x, z, width, depth }, angle) {
+  return { x: x + Math.cos(angle) * width / 2, z: z + Math.sin(angle) * width / 2, width, depth, angle };
+}
+
 export const balconyDoor = [1.835, 13.76, 3.705, 14.034];
+export const balconyDoorOpening = [balconyDoor, .025, 2.13];
+const [balconyLeft, balconyFront, balconyRight, balconyBack] = balconyDoor;
+export const balconyDoorFrameWidth = .045;
+const balconyPanelWidth = (balconyRight - balconyLeft - 2 * balconyDoorFrameWidth) / 2 + .012;
+const balconyTrackZ = (balconyFront + balconyBack) / 2;
+const balconyFixedX = balconyLeft + balconyDoorFrameWidth + balconyPanelWidth / 2;
+const balconySlidingX = balconyRight - balconyDoorFrameWidth - balconyPanelWidth / 2;
+export const balconyDoorPanels = [
+  { x: balconyFixedX, openX: balconyFixedX, z: balconyTrackZ + .026, width: balconyPanelWidth, depth: .040 },
+  { x: balconySlidingX, openX: balconyFixedX, z: balconyTrackZ - .026, width: balconyPanelWidth, depth: .040 },
+];
+
+export function balconyPanelFootprint({ x, openX, z, width, depth }, progress = 0) {
+  return { x: x + (openX - x) * progress, z, width, depth, angle: 0 };
+}
 
 // A2-1602의 양쪽 마감판 사이에 왼쪽 수납장과 냉장고 자리를 배치합니다.
 const cabinetLeft = 5.029, cabinetRight = 8.22, cabinetBack = 7.76, cabinetFront = 8.557;
@@ -158,11 +227,14 @@ export const refrigeratorCabinet = {
   opening: [recessLeft, recessBack, recessRight, cabinetFront],
 };
 
-// 3D 평면에서 냉장고 자리를 보여 주기 위한 예시 치수입니다.
-export const exampleRefrigerator = {
-  width: .85, depth: .7, height: 1.82,
-  x: (recessLeft + recessRight) / 2, z: cabinetFront - .36,
-};
+const [bayLeft, bayBack, bayRight, bayFront] = refrigeratorCabinet.opening.map(m => Math.round(m * 1000));
+export const fridgeBaySize = [bayRight - bayLeft, bayFront - bayBack, Math.round(refrigeratorCabinet.openingHeight * 1000)];
+
+export function fridgeBayPose(depth, flushFront = false) {
+  const spare = Math.max(0, fridgeBaySize[1] - depth);
+  const backGap = flushFront ? spare : Math.min(20, spare);
+  return { x: Math.round((bayLeft + bayRight) / 2), z: bayBack + Math.ceil(depth / 2) + backGap, rotation: 0 };
+}
 
 // A2-1602의 ㄱ자 상판. 벽에 닿는 면은 실내 마감선에 맞췄습니다.
 export const kitchenWorktop = {
@@ -172,18 +244,40 @@ export const kitchenWorktop = {
     [7.601, 9.75, 8.344, 10.551],
   ],
   sink: [9.633, 8.487, 10.074, 9.427],
-  cooktop: [8.557, 9.75, 9.144, 10.255],
-  // 중심은 쿡탑 폭·깊이에 대한 비율, 화구 반지름은 m입니다.
-  burners: [[.26, .59, .070], [.74, .35, .048], [.74, .76, .060]],
+  cooktop: {
+    rect: [8.557, 9.75, 9.144, 10.255],
+    glassColor: '#101113', markingColor: '#929597',
+    // 기존 쿡탑 자리에 배치한 3구 예시. 중심은 폭·깊이의 비율, 반지름은 m입니다.
+    zones: [[.26, .59, .112], [.74, .35, .078], [.74, .76, .092]],
+  },
 };
 
-// 창 양옆과 쿡탑 뒤의 실벽에만 상부장을 붙입니다. 거실 쪽 돌출 상판 위는 열려 있습니다.
 const [sinkRun, hobRun, peninsula] = kitchenWorktop.sections;
+// 싱크볼 왼쪽 문짝 한 칸을 폭 600 mm의 빌트인 설치 자리로 쓴다.
+const dishwasherEnd = kitchenWorktop.sink[1] - .072;
+export const dishwasherBay = {
+  productId: 'DW90F79P1USWS',
+  opening: [sinkRun[0], dishwasherEnd - .600, sinkRun[2], dishwasherEnd],
+  frontX: sinkRun[0] + .009, openingTop: .826,
+};
+export const kitchenBaseSections = [
+  [sinkRun[0], sinkRun[1], sinkRun[2], dishwasherBay.opening[1]],
+  [sinkRun[0], dishwasherEnd, sinkRun[2], sinkRun[3]],
+  hobRun, peninsula,
+];
+
+// 편집기 배치 좌표는 mm이고, 90도 회전한 도어는 싱크대 앞 통로(-X)를 향한다.
+export function dishwasherBayPose(depthMm) {
+  const [, start, , end] = dishwasherBay.opening;
+  return { x: Math.round(dishwasherBay.frontX * 1000 + depthMm / 2), z: Math.round((start + end) * 500), rotation: 90 };
+}
+
 export const kitchenWorktopOutline = [
   [sinkRun[0], sinkRun[1]], [sinkRun[2], sinkRun[1]], [hobRun[2], hobRun[3]],
   [peninsula[2], hobRun[3]], [peninsula[2], peninsula[3]], [peninsula[0], peninsula[3]],
   [peninsula[0], peninsula[1]], [sinkRun[0], hobRun[1]],
 ];
+// 창 양옆과 쿡탑 뒤의 실벽에만 상부장을 붙입니다. 거실 쪽 돌출 상판 위는 열려 있습니다.
 const upperDepth = .335;
 export const kitchenWallCabinets = {
   bottom: 1.56, top: interiorCeilingHeight,
@@ -195,6 +289,130 @@ export const kitchenWallCabinets = {
 };
 
 const rectangle = (left, top, right, bottom) => [[left, top], [right, top], [right, bottom], [left, bottom]];
+
+// A1-1208의 작은 수납실 선반은 약 300 mm 깊이로 벽을 따른다.
+const smallShelfDepth = .30, cornerInset = smallShelfDepth + .003;
+const pantryLevels = [.23, .66, 1.10, 1.53, 2.03];
+
+function smallStorageLayout(id, bounds, walls) {
+  const [left, north, right, south] = bounds;
+  const floor = floorSurfaceHeight(), gap = .012;
+  const parts = [], runs = [];
+  for (const { wall, startInset = gap, endInset = gap, bays = 1, heights, railShelves = [] } of walls) {
+    const alongX = wall === 'north' || wall === 'south';
+    const start = (alongX ? left : north) + startInset, end = (alongX ? right : south) - endInset;
+    const wallAt = { north, south, west: left, east: right }[wall];
+    const inward = wall === 'north' || wall === 'west' ? 1 : -1;
+    // u는 벽을 따른 좌표, v는 선반 뒤쪽에서 통로로 잰 거리다.
+    function footprint(u1, u2, v1, v2) {
+      const a = wallAt + inward * (gap + v1), b = wallAt + inward * (gap + v2);
+      return alongX ? [u1, Math.min(a, b), u2, Math.max(a, b)] : [Math.min(a, b), u1, Math.max(a, b), u2];
+    }
+    function part(kind, u1, u2, v1, v2, bottom, top) {
+      parts.push({ kind, rect: footprint(u1, u2, v1, v2), bottom, top, alongX });
+    }
+    runs.push({ wall, rect: footprint(start, end, 0, smallShelfDepth - gap) });
+    const joints = Array.from({ length: bays + 1 }, (_, i) => start + (end - start) * i / bays);
+    const posts = [start + .022, ...joints.slice(1, -1), end - .022];
+    for (const u of posts) {
+      part('standard', u - .013, u + .013, .014, .033, floor + .015, interiorCeilingHeight - .012);
+      for (const lip of [u - .010, u + .010]) {
+        part('standard', lip - .003, lip + .003, .033, .041, floor + .015, interiorCeilingHeight - .012);
+      }
+    }
+    for (const height of heights) {
+      const top = floor + height;
+      for (let i = 0; i < bays; i++) {
+        const u1 = joints[i] + (i === 0 ? 0 : .002), u2 = joints[i + 1] - (i + 1 === bays ? 0 : .002);
+        part('shelf', u1, u2, .002, smallShelfDepth - gap, top - .022, top);
+      }
+      for (const u of posts) part('bracket', u - .009, u + .009, .041, smallShelfDepth - .036, top - .045, top - .022);
+      if (railShelves.includes(height)) {
+        const y = top - .105, v = smallShelfDepth - .075;
+        part('rail', start + .012, end - .012, v - .013, v + .013, y - .013, y + .013);
+        for (const u of posts) part('socket', u - .010, u + .010, v - .010, v + .010, y, top - .022);
+      }
+    }
+  }
+  return { id, boundary: rectangle(...bounds), runs, parts, center: [(left + right) / 2, (north + south) / 2] };
+}
+
+export const entryPantry = smallStorageLayout('pantry-1', [2.064, 6.566, 3.375, 7.274], [
+  { wall: 'east', bays: 2, heights: pantryLevels },
+  { wall: 'south', endInset: cornerInset, heights: pantryLevels.slice(3) },
+]);
+
+// 팬트리2는 복도에서 동쪽으로 들어간다. 북쪽에는 다단 선반, 동쪽에는 큰 짐을 놓는 하부 공간을 둔다.
+export const corridorPantry = smallStorageLayout('pantry-2', [5.131, 6.347, 6.14, 7.556], [
+  { wall: 'north', startInset: .065, bays: 2, heights: pantryLevels },
+  { wall: 'east', startInset: cornerInset, endInset: .055, bays: 2, heights: pantryLevels.slice(2) },
+]);
+
+// 드레스룸2는 침실 쪽(북쪽)이 입구다. 선반 자리는 확장형 평면도, 단·봉 높이는 안방 시스템장을 준용한다.
+export const bedroom2Dressing = smallStorageLayout('bedroom-2-dressing', [6.239, 6.347, 7.839, 7.556], [
+  { wall: 'south', bays: 3, heights: [.18, .59, 1.01, 1.52, 2.03] },
+  { wall: 'west', startInset: .065, endInset: cornerInset, heights: [.18, 2.03], railShelves: [2.03] },
+  { wall: 'east', startInset: .065, endInset: cornerInset, heights: [.18, 1.01, 2.03], railShelves: [1.01, 2.03] },
+]);
+
+// A1-1208과 216동 A2-1602의 드레스룸1. 끝벽은 막혀 있고 약 400 mm 깊이의 선반이 세 벽을 따른다.
+function primaryDressingLayout() {
+  const left = .124, back = 6.861, right = 1.965, entry = 9.061;
+  const depth = .40, clearance = .010, returnZ = back + depth;
+  const runs = [
+    { wall: 'back', rect: [left + clearance, back + clearance, right - clearance, returnZ] },
+    { wall: 'west', rect: [left + clearance, returnZ + .002, left + depth, entry - .055] },
+    { wall: 'east', rect: [right - depth, returnZ + .002, right - clearance, entry - .055] },
+  ];
+  const floor = floorSurfaceHeight(), thickness = .024;
+  // 단 높이·봉 높이·철물 단면은 참고 사진을 따른 모델 치수다. 모든 부재의 높이 기준은 슬래브 상면이다.
+  const low = floor + .165, mid = floor + 1.00, high = floor + 2.035;
+  const parts = [];
+  for (const { wall, rect: [x1, z1, x2, z2] } of runs) {
+    const alongX = wall === 'back';
+    const length = alongX ? x2 - x1 : z2 - z1, shelfDepth = alongX ? z2 - z1 : x2 - x1;
+    const inner = alongX ? .30 : 1 / 3;
+    const stations = [.034, length * inner, length * (1 - inner), length - .034];
+    // u는 벽을 따른 거리, v는 벽에서 통로 쪽 거리다. 이 단면을 모델과 편집기 충돌 판정이 함께 쓴다.
+    function part(kind, u1, u2, v1, v2, bottom, top) {
+      let rect;
+      if (alongX) rect = [x1 + u1, z1 + v1, x1 + u2, z1 + v2];
+      else if (wall === 'west') rect = [x1 + v1, z1 + u1, x1 + v2, z1 + u2];
+      else rect = [x2 - v2, z1 + u1, x2 - v1, z1 + u2];
+      parts.push({ kind, rect, bottom, top, alongX });
+    }
+    function shelf(top, start, end, supports) {
+      const joints = [start, ...supports.slice(1, -1), end];
+      for (let i = 1; i < joints.length; i++) {
+        const from = joints[i - 1] + (i === 1 ? 0 : .0015);
+        const to = joints[i] - (i === joints.length - 1 ? 0 : .0015);
+        part('shelf', from, to, .018, shelfDepth, top - thickness, top);
+      }
+      for (const u of supports) part('bracket', u - .009, u + .009, .008, shelfDepth - .045, top - thickness - .024, top - thickness);
+    }
+    for (const u of stations) {
+      part('standard', u - .014, u + .014, 0, .014, low - .065, high + .025);
+      for (const lip of [u - .010, u + .010]) {
+        part('standard', lip - .004, lip + .004, .014, .018, low - .065, high + .025);
+      }
+    }
+    for (const top of [low, mid, high]) shelf(top, 0, length, stations);
+    if (alongX) {
+      const central = stations.slice(1, 3);
+      for (const top of [floor + .55, floor + 1.59]) shelf(top, central[0] - .022, central[1] + .022, central);
+    } else {
+      for (const top of [mid, high]) {
+        const y = top - .10, v = .265, radius = .013;
+        part('rail', .012, length - .012, v - radius, v + radius, y - radius, y + radius);
+        for (const u of stations) part('socket', u - .011, u + .011, v - .010, v + .010, y, top - thickness);
+      }
+    }
+  }
+  return { id: 'bedroom-1-dressing', boundary: rectangle(left, back, right, entry), runs, parts,
+    center: [(left + right) / 2, (back + entry) / 2] };
+}
+export const primaryDressing = primaryDressingLayout();
+export const storageLayouts = [entryPantry, corridorPantry, primaryDressing, bedroom2Dressing];
 
 // 공용욕실 벽에 붙은 설비 공간. 세대 면적 경계 밖입니다.
 export const bathServiceBoundary = rectangle(1.975, 1.845, 3.805, 2.229);
@@ -215,11 +433,11 @@ export const rooms = [
     [3.921, 3.695], [5.029, 3.695], [5.029, 8.579], [3.934, 8.579],
     [3.934, 7.274], [entryCorridorX, 7.274], [entryCorridorX, 4.715], [3.921, 4.715],
   ] },
-  { id: 'pantry-1', name: '팬트리 1', boundary: rectangle(2.064, 6.566, 3.375, 7.274) },
-  { id: 'pantry-2', name: '팬트리 2', boundary: rectangle(5.131, 6.347, 6.14, 7.556) },
-  { id: 'bedroom-2-dressing', name: '드레스룸', context: '침실 2', boundary: rectangle(6.239, 6.347, 7.839, 7.556) },
+  { id: entryPantry.id, name: '팬트리 1', context: '현관', boundary: entryPantry.boundary },
+  { id: corridorPantry.id, name: '팬트리 2', boundary: corridorPantry.boundary },
+  { id: bedroom2Dressing.id, name: '드레스룸', context: '침실 2', boundary: bedroom2Dressing.boundary },
   { id: 'utility', name: '다용도실', surface: 'utility', boundary: rectangle(8.509, 5.655, 10.395, 7.522) },
-  { id: 'bedroom-1-dressing', name: '드레스룸', context: '침실 1', boundary: rectangle(.124, 6.861, 1.965, 9.061) },
+  { id: primaryDressing.id, name: '드레스룸', context: '침실 1', boundary: primaryDressing.boundary },
   { id: 'powder', name: '파우더룸', boundary: rectangle(.124, 9.214, 1.965, 10.385) },
   { id: 'primary-bath', name: '부부욕실', surface: 'bath', boundary: bathroomBoundary(bathrooms['primary-bath']) },
   { id: 'kitchen', name: '주방·식당', boundary: [
