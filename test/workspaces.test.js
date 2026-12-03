@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { exampleLayout, saveLayout } from '../src/studio/layout.js';
+import { defaultLayout, exampleLayout, saveLayout, validateItems } from '../src/studio/layout.js';
 import { modelPatch } from '../src/studio/productCatalog.js';
 import {
   activeSpace, createSpace, editSpace, loadFloorPlanSpace, loadWorkspaces, redoSpace, removeSpace, renameSpace, saveWorkspaces, stepSpace,
@@ -19,15 +19,36 @@ function memoryStorage(t) {
   return data;
 }
 
-test('처음 열면 기존 배치를 내 배치로 옮기고 서재형 거실 배치안을 함께 만든다', t => {
+test('처음 열면 기존 배치를 내 배치로 옮긴다', t => {
   memoryStorage(t);
   const mine = exampleLayout.slice(0, 3);
   saveLayout(mine);
   const book = loadWorkspaces();
-  assert.deepEqual(book.order.map(id => book.spaces[id].name), ['내 배치', '서재형 거실']);
+  assert.deepEqual(book.order.map(id => book.spaces[id].name), ['내 배치']);
   assert.deepEqual(activeSpace(book).items, mine);
-  assert.ok(book.spaces[book.order[1]].items.some(item => item.productId === 'library-sofa'));
   assert.equal(book.edited, false);
+});
+
+test('기존 저장에서 서재형 거실 기본 탭을 정리하고 사용자 배치를 보존한다', t => {
+  const data = memoryStorage(t);
+  const removed = { id: 'library', name: '서재형 거실', template: 'library', items: exampleLayout };
+  const mine = { id: 'mine', name: '내 배치', template: 'mine', items: exampleLayout.slice(0, 2) };
+  const copy = { id: 'copy', name: '편집한 거실', template: 'library', items: exampleLayout.slice(2, 3) };
+  data.set(workspaceStorageKey, JSON.stringify({ activeId: removed.id, spaces: [mine, removed, copy] }));
+  const book = loadWorkspaces();
+  assert.deepEqual(book.order, [mine.id, copy.id]);
+  assert.equal(book.activeId, mine.id);
+  assert.deepEqual(activeSpace(book).items, mine.items);
+  assert.deepEqual(book.spaces[copy.id].items, copy.items);
+  assert.equal(book.edited, true);
+  saveWorkspaces(book);
+  assert.equal(loadWorkspaces().edited, false);
+
+  data.set(workspaceStorageKey, JSON.stringify({ activeId: removed.id, spaces: [removed] }));
+  const fallback = loadWorkspaces();
+  assert.deepEqual(fallback.order, [fallback.activeId]);
+  assert.equal(activeSpace(fallback).template, 'mine');
+  assert.equal(fallback.edited, true);
 });
 
 test('단일 배치와 저장된 배치안의 리사보 식탁을 교체하고 따로 편집한 의자와 빈 배치를 보존한다', t => {
@@ -59,29 +80,35 @@ test('단일 배치와 저장된 배치안의 리사보 식탁을 교체하고 �
 
 test('배치안마다 가구와 실행 취소 기록이 따로 움직인다', t => {
   memoryStorage(t);
-  let book = loadWorkspaces();
+  let book = createSpace(loadWorkspaces(), 'example');
   const [first, second] = book.order;
+  book = switchSpace(book, first);
   book = editSpace(book, items => items.slice(1));
   book = switchSpace(book, second);
   assert.equal(activeSpace(book).past.length, 0);
   book = editSpace(book, () => []);
   book = switchSpace(book, first);
-  assert.equal(activeSpace(book).items.length, exampleLayout.length - 1);
+  assert.equal(activeSpace(book).items.length, defaultLayout.length - 1);
   book = undoSpace(book);
-  assert.equal(activeSpace(book).items.length, exampleLayout.length);
+  assert.equal(activeSpace(book).items.length, defaultLayout.length);
   assert.equal(book.spaces[second].items.length, 0, '다른 배치안은 그대로');
   book = redoSpace(book);
-  assert.equal(activeSpace(book).items.length, exampleLayout.length - 1);
+  assert.equal(activeSpace(book).items.length, defaultLayout.length - 1);
 });
 
 test('템플릿과 복제로 새 배치안을 현재 탭 옆에 만들고 이름이 겹치지 않는다', t => {
   memoryStorage(t);
-  let book = loadWorkspaces();
-  book = createSpace(book, 'library');
-  assert.equal(activeSpace(book).name, '서재형 거실 2');
+  const initial = loadWorkspaces();
+  assert.deepEqual(activeSpace(initial).items, validateItems(defaultLayout));
+  assert.deepEqual(loadFloorPlanSpace().items, defaultLayout);
+  let book = createSpace(editSpace(initial, () => []), 'example');
+  assert.equal(activeSpace(book).name, '기본 배치');
+  assert.deepEqual(activeSpace(book).items, defaultLayout);
   assert.equal(book.order.indexOf(book.activeId), 1);
+  book = createSpace(book, 'example');
+  assert.equal(activeSpace(book).name, '기본 배치 2');
   book = createSpace(book, 'copy');
-  assert.equal(activeSpace(book).name, '서재형 거실 2 복사');
+  assert.equal(activeSpace(book).name, '기본 배치 2 복사');
   book = createSpace(book, 'blank');
   assert.deepEqual(activeSpace(book).items, []);
   book = renameSpace(book, book.activeId, '  아이방 시안  ');
@@ -91,7 +118,7 @@ test('템플릿과 복제로 새 배치안을 현재 탭 옆에 만들고 이름
 
 test('삭제하면 옆 배치안으로 넘어가고 마지막 하나는 지울 수 없다', t => {
   memoryStorage(t);
-  let book = loadWorkspaces();
+  let book = createSpace(loadWorkspaces(), 'blank');
   const [first, second] = book.order;
   book = removeSpace(book, first);
   assert.equal(book.activeId, second);

@@ -66,8 +66,56 @@ export function cushion(width, height, depth, pillow = false) {
   return geometry;
 }
 
-export function piping(width, depth, radius, cord) {
+// Keep enough samples on the broad faces for the shallow cushion crown, and around each rolled edge.
+function panelAxis(t, half, radius) {
+  const a = Math.abs(t), flat = half - radius;
+  return Math.sign(t) * (a <= .6 ? flat * a / .6 : flat + radius * (a - .6) / .4);
+}
+
+export function upholsteredPanel(w, h, d, edge, crown, horizontalBand, lowerEdge = edge) {
+  const geometry = new THREE.BoxGeometry(2, 2, 2, 30, 20, 30);
+  const { position, normal, uv } = geometry.attributes;
+  const point = new THREE.Vector3(), core = new THREE.Vector3(), n = new THREE.Vector3();
+  const hw = w / 2, hh = h / 2, hd = d / 2;
+  for (let i = 0; i < position.count; i++) {
+    const front = normal.getZ(i) !== 0, top = normal.getY(i) !== 0;
+    const r = THREE.MathUtils.lerp(lowerEdge, edge, THREE.MathUtils.smoothstep(position.getY(i), -.65, .35));
+    point.set(panelAxis(position.getX(i), hw, r), panelAxis(position.getY(i), hh, r), panelAxis(position.getZ(i), hd, r));
+    core.set(THREE.MathUtils.clamp(point.x, r - hw, hw - r), THREE.MathUtils.clamp(point.y, r - hh, hh - r),
+      THREE.MathUtils.clamp(point.z, r - hd, hd - r));
+    n.copy(point).sub(core).normalize();
+    point.copy(core).addScaledVector(n, r);
+    const px = point.x / hw, pz = point.z / hd;
+    const fx = 1 - px ** 4, fz = 1 - pz ** 4, lift = crown * Math.max(n.y, 0);
+    point.y += lift * fx * fz;
+    n.x += lift * 4 * px ** 3 * fz / hw;
+    n.z += lift * 4 * pz ** 3 * fx / hd;
+    n.normalize();
+    position.setXYZ(i, point.x, point.y, point.z);
+    normal.setXYZ(i, n.x, n.y, n.z);
+    // The horizontal cushion boxing is a separate cut of cloth from the front-to-back seat top.
+    const along = front ? point.x : point.z;
+    let u = top ? point.x : horizontalBand ? point.y : along;
+    const v = top ? point.z : horizontalBand ? along : point.y;
+    u += .00065 * Math.sin(8 * v + 2.2 * Math.sin(4 * u));
+    uv.setXY(i, u, v);
+  }
+  geometry.clearGroups();
+  return geometry;
+}
+
+export function piping(width, depth, radius, cord, spacing) {
   const rim = roundedLoop(width, depth, radius);
+  if (!spacing) return pipingAlong(rim, cord);
+  const sampled = rim.flatMap(([x, z], i) => {
+    const [nx, nz] = rim[(i + 1) % rim.length];
+    const steps = Math.max(1, Math.ceil(Math.hypot(nx - x, nz - z) / spacing));
+    return Array.from({ length: steps }, (_, j) => [x + (nx - x) * j / steps, z + (nz - z) * j / steps]);
+  });
+  return pipingAlong(sampled, cord);
+}
+
+export function pipingAlong(rim, cord) {
   const vertices = [], indices = [];
   const sides = 6;
   for (let i = 0; i < rim.length; i++) {

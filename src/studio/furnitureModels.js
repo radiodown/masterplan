@@ -1,16 +1,23 @@
 import * as THREE from 'three';
 import { cushion, deskTop, duvet, furnitureParts, loft, mediaTop, piping, turnedProfile } from './furnitureGeometry.js';
 import { chair } from './chairModels.js';
+import { ekenaset } from './ekenasetModel.js';
 import { lamp } from './lampModels.js';
 import { holmerud } from './holmerudModel.js';
+import { stockholmGlassTable } from './stockholmTableModel.js';
+import { cereshomeOakFurniture } from './cereshomeOakModels.js';
 import { denton85, linton85, setSpeakerOptions } from './wharfedaleModels.js';
 import { leakStereo130 } from './leakStereo130Model.js';
 import { roundRug } from './roundRugModel.js';
+import { monetFrame } from './monetFrame.js';
+import { plantModels } from './plantModels.js';
+import { shelfBooks } from './shelfBooks.js';
+import { jattebo, setJatteboCover } from './jatteboModel.js';
 import { bespokeDishwasher, fitOnebodyDoors, jetBot, kitchenFit, onebody } from './applianceModels.js';
 import { bespokeFridgeSet, makeDoorMaterials, setDoorColors } from './bespokeFridgeModel.js';
 import { fridgeSetId } from './bespokeColumns.js';
 import { makeFurnitureMaterials } from './furnitureMaterials.js';
-import { furnishingColor, productOf, products, roundRugId, rugToneOf } from './productCatalog.js';
+import { furnitureModelKey, furnishingColor, productOf, products, roundRugId, rugToneOf } from './productCatalog.js';
 
 function shade(color, value) {
   return new THREE.Color(color).multiplyScalar(value).getHex();
@@ -237,37 +244,9 @@ function consoleUnit(part, { w, d, h, color, model, get }) {
   }
 }
 
-// 책등 색은 서재 톤에 맞춘 낮은 채도의 팔레트에서 고르고, 같은 시드로 항상 같은 책장을 만든다.
-const bookColors = ['#7b3b2c', '#2f4a3f', '#c9b48f', '#3d4a5c', '#e6dcc8', '#8a6a3f', '#4f3a33', '#a2856a', '#1f2a2c', '#b9603f'];
-
-function books(part, get, { left, right, bottom, height, back, depth, seed }) {
-  let state = seed;
-  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
-  let x = left + .006;
-  while (x < right - .03) {
-    if (random() < .08) { x += .04 + random() * .05; continue; }
-    if (random() < .1) {
-      // 눕혀 쌓은 책 몇 권
-      const width = .2 + random() * .05;
-      if (x + width > right) break;
-      let y = bottom;
-      for (let i = 0, count = 3 + Math.floor(random() * 3); i < count; i++) {
-        const thick = .018 + random() * .02, deep = depth * (.72 + random() * .2);
-        part.box(get(bookColors[Math.floor(random() * bookColors.length)], 'paint'), x + width / 2, y + thick / 2, back + deep / 2, width - random() * .03, thick, deep, .002);
-        y += thick;
-      }
-      x += width + .01;
-      continue;
-    }
-    const thick = .018 + random() * .03, tall = height * (.62 + random() * .3), deep = depth * (.7 + random() * .25);
-    if (x + thick > right) break;
-    part.box(get(bookColors[Math.floor(random() * bookColors.length)], 'paint'), x + thick / 2, bottom + tall / 2, back + deep / 2, thick - .001, tall, deep, .002);
-    x += thick;
-  }
-}
-
 function shelf(part, { w, d, h, color, model, get, bodyFinish = 'paint', withBooks }) {
   const paint = get(color, bodyFinish), inside = get(shade(color, .86), bodyFinish);
+  const fillBooks = withBooks && shelfBooks(part, get);
   const open = model !== 'billy', t = open ? .037 : .018, kick = open ? 0 : .075;
   for (const x of [-1, 1]) part.box(paint, x * (w - t) / 2, h / 2, 0, t, h, d);
   for (const y of [kick + t / 2, h - t / 2]) part.box(paint, 0, y, 0, w - 2 * t, t, d);
@@ -278,12 +257,12 @@ function shelf(part, { w, d, h, color, model, get, bodyFinish = 'paint', withBoo
     const px = (iw + divider) / cols, py = (ih + divider) / rows;
     for (let i = 1; i < cols; i++) part.box(paint, -iw / 2 + i * px - divider / 2, h / 2, 0, divider, ih, d);
     for (let j = 1; j < rows; j++) part.box(paint, 0, t + j * py - divider / 2, 0, iw, divider, d);
-    if (!withBooks) return;
+    if (!fillBooks) return;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const index = r * cols + c;
       if (index % 5 === 3) continue;  // 몇 칸은 비워 소품 자리로 둔다.
       const left = -iw / 2 + c * px;
-      books(part, get, { left, right: left + px - divider, bottom: t + r * py, height: py - divider - .02,
+      fillBooks({ left, right: left + px - divider, bottom: t + r * py, height: py - divider - .02,
         back: -d / 2 + .012, depth: d - .07, seed: 211 + index * 97 });
     }
     return;
@@ -293,9 +272,9 @@ function shelf(part, { w, d, h, color, model, get, bodyFinish = 'paint', withBoo
   // 202 cm 빌리는 여섯 칸, 106 cm 빌리는 세 칸. 칸 높이가 약 32 cm가 되도록 선반 수를 정한다.
   const rows = Math.max(1, Math.round((h - kick - t) / .32)), pitch = (h - kick - t) / rows;
   for (let i = 1; i < rows; i++) part.box(paint, 0, kick + t / 2 + pitch * i, .002, w - 2 * t - .002, t, d - .018);
-  if (!withBooks) return;
+  if (!fillBooks) return;
   for (let i = 0; i < rows; i++) {
-    books(part, get, { left: -w / 2 + t, right: w / 2 - t, bottom: kick + t + pitch * i, height: pitch - t - .025,
+    fillBooks({ left: -w / 2 + t, right: w / 2 - t, bottom: kick + t + pitch * i, height: pitch - t - .025,
       back: -d / 2 + .009, depth: d - .05, seed: 97 + i * 131 });
   }
 }
@@ -391,8 +370,13 @@ function drawers(part, { w, d, h, color, get }) {
 
 const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp, speaker, rug, art, plant };
 const productDesigns = {
+  ...plantModels,
+  jattebo, ekenaset,
+  'monet-w1276': monetFrame,
   [roundRugId]: roundRug,
-  stenared, holmerud, 'denton-85': denton85, 'linton-85': linton85, 'leak-stereo-130': leakStereo130,
+  stenared, holmerud, 'stockholm-glass-table': stockholmGlassTable,
+  'bene-console': cereshomeOakFurniture, 'esel-stool': cereshomeOakFurniture,
+  'denton-85': denton85, 'linton-85': linton85, 'leak-stereo-130': leakStereo130,
   'bespoke-kitchen-fit': kitchenFit, 'bespoke-onebody': onebody, 'bespoke-steam': jetBot,
   'bespoke-dishwasher': bespokeDishwasher, [fridgeSetId]: bespokeFridgeSet,
 };
@@ -401,7 +385,7 @@ for (const product of Object.values(products)) {
   if (!referenceSizes.has(product.type)) referenceSizes.set(product.type, product.size);
 }
 
-export function makeFurnitureModels() {
+export function makeFurnitureModels(onTextureLoad) {
   let materials;
   const templates = new Map();
   const doorsByInstance = new Map();
@@ -425,17 +409,18 @@ export function makeFurnitureModels() {
       const product = productOf(item);
       const build = productDesigns[product?.model] ?? builders[item.type];
       if (!build) return undefined;
-      const key = product ? item.productId : item.type;
+      const key = furnitureModelKey(item, product);
       if (!templates.has(key)) {
-        materials ??= makeFurnitureMaterials();
+        materials ??= makeFurnitureMaterials(onTextureLoad);
         const [w, d, h] = (product?.size ?? referenceSizes.get(item.type)).map(value => value / 1000);
         const part = furnitureParts();
-        const model = build(part, { w, d, h, color: furnishingColor(item), model: product?.model, product,
+        const model = build(part, { w, d, h, color: furnishingColor(item), model: product?.model, product, shelfSet: item.shelfSet,
           bodyFinish: product?.bodyFinish, frame: product?.frameColor, withBooks: product?.books, cabinet: product?.cabinet, stand: product?.stand, palette: product?.art,
           get: materials.get, label: materials.label });
         templates.set(key, model ?? part.finish());
       }
       const root = templates.get(key).clone();
+      if (build === jattebo) setJatteboCover(root, product.cover, materials.get);
       if (build === roundRug) updateRugTone(root, item);
       if (product?.removableGrille) setSpeakerOptions(root, item, product);
       if (build === onebody) fitOnebodyDoors(root, item, product.size);
@@ -451,6 +436,9 @@ export function makeFurnitureModels() {
       if (doors) setDoorColors(doors, item);
     },
     release, updateRugTone,
+    updateSofaCover(root, cover) {
+      setJatteboCover(root, cover, materials.get);
+    },
     setLightOn(root, on) {
       for (const mesh of root.children) {
         if (mesh.isMesh) mesh.material = materials.powered(mesh.material, on);

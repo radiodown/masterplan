@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BoxGeometry, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
 import { dishwasherBay, dishwasherBayPose } from '../src/floorPlan84b.js';
 import { makeKitchen } from '../src/kitchenScene.js';
-import { addFurniture, exampleLayout, loadLayout, placementWarnings, saveLayout } from '../src/studio/layout.js';
+import { addFurniture, defaultLayout, exampleLayout, loadLayout, placementWarnings, saveLayout } from '../src/studio/layout.js';
 
 const id = 'DW90F79P1USWS';
 const installed = exampleLayout.find(item => item.productId === id);
@@ -62,7 +62,7 @@ test('기존 사용자 배치에 한 번만 기본 설치하고 이후 이동·�
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
     else delete globalThis.localStorage;
   });
-  assert.deepEqual(loadLayout(), exampleLayout);
+  assert.deepEqual(loadLayout(), defaultLayout);
   const washer = exampleLayout.find(item => item.productId === 'WH90F2522BBHW');
   const old = { ...exampleLayout[0], id: 'my-sofa', x: 4900 };
   data.set('forest-plan.84b.studio.v1', JSON.stringify([old]));

@@ -9,6 +9,7 @@ import { furnitureRoom } from './layout.js';
 import { furnishingColor, furnishingTypes, listedProductEntries, onebodyColorOptions, productOf, products, roundRugId, rugToneOf, rugTones } from './productCatalog.js';
 import { tizioDefaultId } from './tizioSizes.js';
 import { tolomeoDefaultId } from './tolomeoSizes.js';
+import { jatteboCovers, jatteboDefaultId } from './jatteboCovers.js';
 
 const icons = {
   sofa: Sofa, bed: BedDouble, table: Table2, desk: LampDesk, closet: DoorClosed, console: TvMinimal,
@@ -32,7 +33,9 @@ const roomOptions = [...rooms.map(room => ({ id: room.id, label: roomName(room) 
 const labelsByRoom = Object.fromEntries(roomOptions.map(({ id, label }) => [id, label]));
 const collator = new Intl.Collator('ko-KR', { numeric: true });
 const defaultWasherColorId = onebodyColorOptions[0].id;
+const catalogChairModels = new Set(['lisabo-chair', 'ekenaset', 'esel-stool']);
 const catalogAliases = {
+  [jatteboDefaultId]: ['JÄTTEBO', 'Jattebo', 'Jaettebo', '왼쪽 카우치', '좌형 코너소파', '모듈식 소파', ...jatteboCovers.flatMap(c => [c.id, c.label, c.weave, c.textile])],
   [roundRugId]: ['원형 러그', '라운드 러그', '샤기 러그', '장모 러그', '부드러운 러그', '아이보리', '흰색', '카펫', 'round rug', ...rugTones.map(tone => tone.label)],
   [defaultWasherColorId]: onebodyColorOptions.flatMap(({ id, label }) => [id, label]),
   [tizioDefaultId]: ['Tizio Mini', '티지오 마이크로'],
@@ -78,9 +81,9 @@ function placedRows(items) {
     const location = labelsByRoom[item.roomId];
     const subtitle = counts.get(matchingName) > 1 ? `${location} · ${number}번` : location;
     const product = productOf(item);
-    if (product?.model === roundRugId) {
-      const { label } = rugToneOf(item);
-      return { ...item, location, subtitle: subtitle + ' · ' + label, product, aliases: [label] };
+    const tone = product?.cover ?? (product?.model === roundRugId ? rugToneOf(item) : undefined);
+    if (tone) {
+      return { ...item, location, subtitle: subtitle + ' · ' + tone.label, product, aliases: [tone.label, tone.textile] };
     }
     return { ...item, location, subtitle, product };
   });
@@ -91,15 +94,15 @@ export function FurnitureIcon({ type, color, shape, size = 18 }) {
   return <span className="studio-object-icon" style={{ '--object-color': color }}><Icon size={size} aria-hidden="true" /></span>;
 }
 
-export function RugToneSelect({ value, onChange, label }) {
+export function ColorSwatches({ options, value, onChange, label, covers = false }) {
   const group = useId();
-  return <fieldset className="studio-rug-tones" aria-label={label}>
-    <legend>색상</legend>
-    <div>{rugTones.map(tone => <label key={tone.id} title={tone.id === 'oatmeal' ? '월넛 가구에 추천하는 따뜻한 베이지' : tone.label}>
-      <input type="radio" name={group} value={tone.id} checked={value === tone.id} onChange={() => onChange(tone.id)} />
-      <span className="studio-rug-swatch" style={{ backgroundColor: tone.color }} aria-hidden="true">
-        {value === tone.id && <Check size={11} strokeWidth={3} />}
-      </span>{tone.label}
+  return <fieldset className={'studio-color-options' + (covers ? ' studio-cover-options' : '')} aria-label={label}>
+    <legend>{covers ? '커버 색상 · ' + options.find(tone => tone.id === value).label : '색상'}</legend>
+    <div>{options.map(tone => <label key={tone.id} title={tone.hint ?? tone.label}>
+      <input type="radio" name={group} aria-label={tone.label} value={tone.id} checked={value === tone.id} onChange={() => onChange(tone.id)} />
+      <span className="studio-color-swatch" style={{ backgroundColor: tone.color }} aria-hidden="true">
+        {!covers && value === tone.id && <Check size={11} strokeWidth={3} />}
+      </span>{!covers && tone.label}
     </label>)}</div>
   </fieldset>;
 }
@@ -234,11 +237,12 @@ export function FurnitureAddPanel({ items, room, add }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [washerColorId, setWasherColorId] = useState(defaultWasherColorId);
-  const [lampSizes, setLampSizes] = useState({});
+  const [variantIds, setVariantIds] = useState({});
   const [rugTone, setRugTone] = useState(rugTones[0].id);
   const catalogRows = useMemo(() => {
     const placedChairIds = new Set(items.filter(item => item.type === 'chair').map(item => item.productId));
-    return listedRows.filter(row => row.type !== 'chair' || placedChairIds.has(row.id));
+    return listedRows.filter(row =>
+      row.type !== 'chair' || catalogChairModels.has(row.product.model) || placedChairIds.has(row.id));
   }, [items]);
   const modelCategories = categories.filter(({ id, types }) => id === category || catalogRows.some(row => types.includes(row.type)));
   const terms = searchTerms(query);
@@ -272,21 +276,25 @@ export function FurnitureAddPanel({ items, room, add }) {
       {rows.length > 0 ? <FurnitureGroups groups={groups}
         label="추가할 모델" renderRow={({ id, name, type }) => {
           const isWasher = id === defaultWasherColorId;
-          const selectedId = isWasher ? washerColorId : lampSizes[id] ?? id;
+          const selectedId = isWasher ? washerColorId : variantIds[id] ?? id;
+          const chooseVariant = value => setVariantIds(current => ({ ...current, [id]: value }));
           const product = products[selectedId];
           const isRug = id === roundRugId;
           const button = <button type="button" className="studio-furniture-row" aria-label={`${name} 추가`} onClick={() => add(selectedId, isRug ? { rugTone } : undefined)}>
             <FurnitureIcon type={type} shape={product.shape} color={isRug ? rugToneOf({ rugTone }).color : product.color} />
-            <span className="studio-furniture-text"><strong>{name}</strong><small>{product.brand} · {isRug ? 'Ø' + product.size[0] + ' × ' + product.size[2] : product.size.join(' × ')} mm</small></span>
+            <span className="studio-furniture-text"><strong>{name}</strong><small>{product.brand} · {product.shape === 'round' ? 'Ø' + product.size[0] + ' × ' + product.size[2] : product.size.join(' × ')} mm</small></span>
             <span className="studio-add-model-icon"><Plus size={16} aria-hidden="true" /></span>
           </button>;
           if (isRug) return <div className="studio-catalog-variant-row">{button}
-            <RugToneSelect label="추가할 러그 색상" value={rugTone} onChange={setRugTone} />
+            <ColorSwatches options={rugTones} label="추가할 러그 색상" value={rugTone} onChange={setRugTone} />
+          </div>;
+          if (product.cover) return <div className="studio-catalog-variant-row">{button}
+            <ColorSwatches covers options={jatteboCovers} label="추가할 예테보 커버 색상" value={selectedId} onChange={chooseVariant} />
           </div>;
           return isWasher || product.sizeFamily ? <div className="studio-catalog-variant-row">
             {button}
             {product.sizeFamily ? <LampSizeSelect family={product.sizeFamily} label={`추가할 ${product.sizeFamily.name} 사이즈`} value={selectedId}
-              onChange={value => setLampSizes(current => ({ ...current, [id]: value }))} />
+              onChange={chooseVariant} />
               : <WasherColorSelect label="추가할 세탁기 색상" value={washerColorId} onChange={setWasherColorId} />}
           </div> : button;
         }} /> : <div className="studio-furniture-empty">

@@ -2,8 +2,13 @@ import * as THREE from 'three';
 import { wharfedaleArtwork } from './wharfedaleArtwork.js';
 import { leakPanelArtwork } from './leakStereo130Artwork.js';
 import { rugPileTextures } from './roundRugModel.js';
+import { bookJacketAtlas } from './bookJackets.js';
 
 const tau = 2 * Math.PI;
+const leafAtlases = {
+  leafColor: new URL('../assets/plants/leaf-color.webp', import.meta.url).href,
+  leafSurface: new URL('../assets/plants/leaf-surface.webp', import.meta.url).href,
+};
 
 function noiseTile(cols, rows, seed) {
   const values = Float32Array.from({ length: cols * rows }, () => {
@@ -45,6 +50,18 @@ function textile(u, v, x, y) {
   const yarn = Math.cos(tau * 32 * (over ? u : v));
   const slub = 5 * Math.sin(tau * (9 * u + 3 * v)) + 3 * Math.cos(tau * (13 * v - u));
   const value = 228 + 15 * yarn + slub + 13 * (flecks(u, v) - .5);
+  return [value, value, value];
+}
+
+function cutPaper(_u, v, x) {
+  if (v > .90) {
+    const thread = .5 + .5 * Math.cos(tau * x / 13);
+    return [152 + 75 * thread, 111 + 96 * thread, 82 + 84 * thread];
+  }
+  const cut = x + .61 * Math.sin(tau * v + .013 * x) + .30 * Math.sin(2 * tau * v + .041 * x);
+  const sheets = .5 + .5 * Math.cos(tau * cut / 3.4);
+  const signatures = (.5 + .5 * Math.cos(tau * (cut / 23.6 + .18 * Math.sin(cut / 53)))) ** 14;
+  const value = 252 - 15 * sheets ** 3 - 21 * signatures - 5 * flecks(x / 768, v);
   return [value, value, value];
 }
 
@@ -160,6 +177,14 @@ const grilleWeave = {
 };
 
 const surfaceTiles = {
+  terracotta: { size: 192, repeat: 13, sample: (u, v) =>
+    237 + 11 * flecks(u, v) + 6 * slowGrain(u, v) - 14 * flecks(v, u) ** 9 },
+  stoneware: { size: 128, repeat: 16, sample: (u, v) =>
+    246 + 6 * flecks(u, v) - 18 * flecks(v, u) ** 16 },
+  bark: { size: 128, repeat: 12, sample: (u, v) =>
+    192 + 38 * fibres(v, u + .024 * slowGrain(u, v)) + 20 * flecks(u, v) },
+  pottingMix: { size: 192, repeat: 13, sample: (u, v) =>
+    110 + 89 * flecks(u, v) + 51 * fibres(v, u) + 22 * slowGrain(u, v) },
   oakFoil: { size: 768, sample: oakFoil },
   walnutVeneer: { size: 512, sample: walnutVeneer },
   speakerCloth: grilleWeave,
@@ -204,7 +229,78 @@ function surfaceMap({ size, repeat, sample, cutout, alpha }) {
   return map;
 }
 
-export function makeFurnitureMaterials() {
+function boucleStitches() {
+  const cells = 24, loops = [];
+  let seed = 137;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < cells * cells; i++) {
+    const a = random() * tau;
+    loops.push({ x: .18 + .64 * random(), y: .18 + .64 * random(), c: Math.cos(a), s: Math.sin(a),
+      w: .36 + .29 * random(), h: .21 + .16 * random(), rise: .63 + .37 * random() });
+  }
+  return (u, v) => {
+    const px = u * cells, py = v * cells, col = Math.floor(px), row = Math.floor(py);
+    let height = .13;
+    for (let y = row - 1; y <= row + 1; y++) for (let x = col - 1; x <= col + 1; x++) {
+      const loop = loops[((y + cells) % cells) * cells + (x + cells) % cells];
+      const dx = px - x - loop.x, dy = py - y - loop.y;
+      const a = (dx * loop.c + dy * loop.s) / loop.w, b = (dy * loop.c - dx * loop.s) / loop.h;
+      const edge = Math.sqrt(a * a + b * b) - 1;
+      height = Math.max(height, loop.rise * Math.exp(-3.8 * edge * edge) * (.87 + .13 * b));
+    }
+    return height;
+  };
+}
+
+const upholsteredTextiles = {
+  kilanda: { relief: .00042, height(u, v) {
+    const warp = 64 * u + .20 * (slowGrain(v, u) - .5), weft = 60 * v + .17 * (slowGrain(u, v) - .5);
+    const over = (Math.floor(warp) + Math.floor(weft)) % 2 === 0;
+    const yarn = .5 - .5 * Math.cos(tau * (over ? warp : weft));
+    return .08 + .70 * Math.sqrt(yarn) + .20 * (over ? fibres(v, u) : fibres(u, v));
+  } },
+  samsala: { relief: .0022, height(u, v) {
+    const wave = 10 * u + .035 * Math.sin(tau * (v + u)) + .035 * (slowGrain(u, v) - .5);
+    return (.5 + .5 * Math.cos(tau * wave)) ** .44;
+  } },
+  axvall: { relief: .0011, height: boucleStitches() },
+  johanneshov: { relief: .0006, height(u, v) {
+    const x = 40 * u + .18 * (slowGrain(u, v) - .5), y = 40 * v + .16 * (slowGrain(v, u) - .5);
+    const warp = (Math.floor(x) - Math.floor(y) + 44) % 4 < 2;
+    const thread = .5 + .5 * Math.cos(tau * (warp ? x : y));
+    return .15 + .73 * thread + .12 * fibres(u, v);
+  } },
+};
+
+function upholsteryMaps({ height, relief }) {
+  const size = 384, span = .104, heights = new Float32Array(size * size);
+  let seed = 217;
+  const map = texture(size, size, (u, v, x, y) => {
+    const grain = .6 * flecks(u, v) + .4 * fibres(v, u), rise = height(u, v);
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const nap = seed / 4294967296 - .5;
+    heights[y * size + x] = relief * (rise + .12 * (grain - .5) + .065 * nap);
+    const light = 184 + 54 * rise + 21 * (grain - .5) + 45 * nap;
+    return [light, light, light];
+  });
+  const at = (x, y) => heights[((y + size) % size) * size + (x + size) % size];
+  const normalMap = texture(size, size, (_u, _v, x, y) => {
+    const dx = (at(x - 1, y) - at(x + 1, y)) * size / (2 * span);
+    const dy = (at(x, y - 1) - at(x, y + 1)) * size / (2 * span);
+    const scale = 127.5 / Math.hypot(dx, dy, 1);
+    return [127.5 + dx * scale, 127.5 + dy * scale, 127.5 + scale];
+  });
+  normalMap.colorSpace = THREE.NoColorSpace;
+  for (const tile of [map, normalMap]) {
+    tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+    tile.repeat.set(1 / span, 1 / span);
+    tile.anisotropy = 8;
+  }
+  return { map, normalMap };
+}
+
+export function makeFurnitureMaterials(onTextureLoad) {
+  let disposed = false;
   const weave = texture(128, 128, textile);
   const grain = texture(256, 256, ash);
   for (const map of [weave, grain]) {
@@ -225,7 +321,13 @@ export function makeFurnitureMaterials() {
     sheenRoughness: .88, vertexColors: true };
   const finishes = {
     paint: { roughness: .55 },
+    monetPrint: { roughness: .93 },
     fabric: { map: weave, bumpMap: weave, bumpScale: .00065, roughness: .95 },
+    kilanda: { roughness: .92, specularIntensity: .16, sheen: .24, sheenRoughness: .88 },
+    samsala: { roughness: .89, specularIntensity: .19, sheen: .35, sheenRoughness: .79 },
+    axvall: { roughness: .96, specularIntensity: .13, sheen: .18, sheenRoughness: .93 },
+    johanneshov: { roughness: .82, specularIntensity: .22, sheen: .42, sheenRoughness: .77 },
+    upholsteryThread: { roughness: .93 },
     rugPile: { ...wool, normalScale: new THREE.Vector2(.72, .72) },
     rugYarn: wool,
     wood: { map: grain, bumpMap: grain, bumpScale: .00035, roughness: .48 },
@@ -247,11 +349,22 @@ export function makeFurnitureMaterials() {
     bamboo: { roughness: .43, bumpScale: .00018 },
     leather: { bumpMap: weave, bumpScale: .00018, roughness: .56 },
     rubber: { roughness: .88 },
+    foliage: { roughness: .62, bumpScale: .00026, vertexColors: true },
+    waxyFoliage: { roughness: .35, clearcoat: .14, clearcoatRoughness: .34, bumpScale: .00068, vertexColors: true },
+    terracotta: { roughness: .90, bumpScale: .00017 },
+    stoneware: { roughness: .46, bumpScale: .000065 },
+    bark: { roughness: .88, bumpScale: .00028 },
+    pottingMix: { roughness: .98, bumpScale: .00085 },
+    bookCloth: { roughness: .86, bumpScale: .000052 },
+    printedJacket: { roughness: .52 },
+    bookPaper: { roughness: .96, bumpScale: .000095, vertexColors: true },
     satin: { roughness: .37, metalness: .19 },
     lacquer: { roughness: .26, metalness: .10 },
     metal: { roughness: .3, metalness: .72 },
     brushedNickel: { bumpScale: .00006, roughness: .27, metalness: .92 },
+    polishedAluminium: { roughness: .20, metalness: .96 },
     diffuser: { roughness: .38 },
+    opalDiffuser: { color: '#f0eff2', roughness: .24 },
     canopy: { roughness: .56 },
     suspensionCord: { roughness: .78 },
     mirror: { map: silver, roughness: .075, metalness: .48 },
@@ -263,11 +376,46 @@ export function makeFurnitureMaterials() {
     smokedGlass: { roughness: .09, clearcoat: 1, clearcoatRoughness: .06, transparent: true, opacity: .49, depthWrite: false },
     opticalGlass: { roughness: .12, metalness: .10, transparent: true, opacity: .16, depthWrite: false },
     satinGlass: { roughness: .36, metalness: .02, clearcoat: .48, clearcoatRoughness: .27 },
+    tableGlass: { roughness: .035, ior: 1.51, transmission: 1, thickness: .0078,
+      attenuationColor: new THREE.Color('#dbece2'), attenuationDistance: .18 },
     bespokeGlass: { roughness: .29, metalness: 0, ior: 1.49, clearcoat: .72, clearcoatRoughness: .16 },
     indicator: { roughness: .4, emissive: '#d7e5e9', emissiveIntensity: .42 },
     lcd: { roughness: .32, emissive: '#ffffff', emissiveIntensity: .38 },
   };
   const materials = new Map(), emitters = new Map();
+  function applyLeafAtlases(material) {
+    const pigment = surfaceMaps.get('leafColor'), relief = surfaceMaps.get('leafSurface');
+    if (pigment?.image) {
+      material.color.set(0xffffff);
+      material.map = pigment;
+    }
+    if (relief?.image) {
+      material.roughness = 1;
+      material.bumpMap = material.roughnessMap = relief;
+    }
+    if (material.map || material.bumpMap) material.needsUpdate = true;
+  }
+
+  function loadLeafAtlases(material) {
+    if (!surfaceMaps.has('leafColor')) {
+      const loader = new THREE.TextureLoader(new THREE.LoadingManager(() => {
+        if (disposed) return;
+        for (const entry of materials.values()) {
+          if (entry.name === 'foliage' || entry.name === 'waxyFoliage') applyLeafAtlases(entry);
+        }
+        onTextureLoad?.();
+      }));
+      for (const [name, url] of Object.entries(leafAtlases)) {
+        const map = loader.load(url);
+        map.name = name;
+        map.colorSpace = name === 'leafColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        map.anisotropy = 4;
+        surfaceMaps.set(name, map);
+      }
+    }
+    applyLeafAtlases(material);
+  }
+
   return {
     label(column) {
       if (!materials.has(column.sku)) {
@@ -281,8 +429,54 @@ export function makeFurnitureMaterials() {
       const key = `${finish}/${color}`;
       if (!materials.has(key)) {
         const settings = finishes[finish];
-        const Material = settings?.clearcoat || settings?.specularIntensity !== undefined ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+        const Material = settings?.clearcoat || settings?.transmission || settings?.specularIntensity !== undefined
+          ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
         const material = new Material({ name: finish, color, ...finishes[finish] });
+        if (finish === 'bookCloth' || finish === 'printedJacket') {
+          if (!surfaceMaps.has('bookJackets')) surfaceMaps.set('bookJackets', bookJacketAtlas());
+          material.map = surfaceMaps.get('bookJackets');
+          if (finish === 'bookCloth') {
+            if (!surfaceMaps.has('bookWeave')) {
+              const cloth = weave.clone();
+              cloth.colorSpace = THREE.NoColorSpace;
+              cloth.repeat.set(128, 42);
+              surfaceMaps.set('bookWeave', cloth);
+            }
+            material.bumpMap = surfaceMaps.get('bookWeave');
+          }
+        }
+        if (finish === 'bookPaper') {
+          if (!surfaceMaps.has(finish)) {
+            const edges = texture(768, 80, cutPaper);
+            edges.name = 'Paper_edges'; edges.anisotropy = 8;
+            surfaceMaps.set(finish, edges);
+          }
+          material.map = material.bumpMap = surfaceMaps.get(finish);
+        }
+        if ((finish === 'foliage' || finish === 'waxyFoliage') && typeof document !== 'undefined') {
+          loadLeafAtlases(material);
+        }
+        if (finish === 'monetPrint' && typeof document !== 'undefined') {
+          const map = new THREE.TextureLoader().load('/artwork/monet-w1276.jpg', () => {
+            if (!disposed) onTextureLoad?.();
+          });
+          map.name = 'Getty_95.PA.63_W1276';
+          map.userData.mimeType = 'image/jpeg';
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.anisotropy = 8;
+          material.map = map;
+          surfaceMaps.set(finish, map);
+        }
+        if (upholsteredTextiles[finish]) {
+          if (!surfaceMaps.has(finish)) {
+            const maps = upholsteryMaps(upholsteredTextiles[finish]);
+            surfaceMaps.set(finish, maps.map);
+            surfaceMaps.set(finish + '-normal', maps.normalMap);
+          }
+          material.map = surfaceMaps.get(finish);
+          material.normalMap = surfaceMaps.get(finish + '-normal');
+          material.sheenColor.copy(material.color).lerp(new THREE.Color('#efede8'), .24);
+        }
         if (finish === 'rugPile') {
           pileMaps ??= rugPileTextures();
           Object.assign(material, pileMaps);
@@ -313,10 +507,19 @@ export function makeFurnitureMaterials() {
           }
         }
         materials.set(key, material);
-        if (finish === 'diffuser') {
+        if (finish === 'diffuser' || finish === 'opalDiffuser') {
           const unlit = material.clone();
           material.emissive.set(color);
           material.emissiveIntensity = 1.2;
+          if (finish === 'opalDiffuser') {
+            // The lit shell grades from amber at the rim to ivory at the crown.
+            if (!surfaceMaps.has(finish)) surfaceMaps.set(finish, texture(1, 32, (_u, v) => {
+              const t = THREE.MathUtils.smoothstep(v, 0, .96);
+              return [214 + 41 * t, 196 + 59 * t, 148 + 107 * t];
+            }));
+            material.emissiveMap = surfaceMaps.get(finish);
+            material.emissiveIntensity = .65;
+          }
           const pair = { on: material, off: unlit };
           emitters.set(material, pair);
           emitters.set(unlit, pair);
@@ -330,6 +533,7 @@ export function makeFurnitureMaterials() {
       return pair ? (on ? pair.on : pair.off) : material;
     },
     dispose() {
+      disposed = true;
       for (const material of materials.values()) material.dispose();
       for (const map of [weave, grain, silver, display, ...surfaceMaps.values(), ...Object.values(pileMaps ?? {})]) map?.dispose();
     },

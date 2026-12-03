@@ -518,7 +518,7 @@ export function mountFloorPlan(viewport, roomLabel, rulerOverlay, { onPickRoom, 
   const lighting = lightInterior(scene, renderer);
   const building = makeBuilding(model, { openFridgeBay: true, openDishwasherBay: true, includeUtilityWasher: false,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad: requestRender, onDoorStateChange: requestRender });
-  const furniture = makeFurniture(renderer);
+  const furniture = makeFurniture(renderer, requestRender);
   model.add(furniture.group);
   const areaReview = makeAreaReview();
   scene.add(areaReview.group);

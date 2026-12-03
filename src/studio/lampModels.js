@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { turnedProfile } from './furnitureGeometry.js';
 import { isjakt, isjaktLights } from './isjaktModel.js';
+import { minaL } from './minaLModel.js';
 import { tizio } from './tizioModel.js';
 import { tolomeo } from './tolomeoModel.js';
 
@@ -47,7 +48,7 @@ function readingArm(part, get, color) {
   part.put(get('#fff0d9', 'diffuser'), turnedProfile([[0, .095], [.05, .075], [.086, .035], [.098, .004]]), .17, 1.222, 0);
 }
 
-const designs = { nessino, tolomeo, tizio, ilio, castore, isjakt, 'reading-arm': readingArm };
+const designs = { nessino, 'mina-l': minaL, tolomeo, tizio, ilio, castore, isjakt, 'reading-arm': readingArm };
 export function lamp(part, { model, get, color, product }) {
   (designs[model] ?? nessino)(part, get, color, product);
 }

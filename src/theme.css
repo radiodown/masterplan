@@ -1,0 +1,34 @@
+:root {
+  color-scheme: light dark;
+  --theme-dark-background: #141b17;
+  --theme-dark-surface: #1c2720;
+  --theme-dark-text: #e7eee8;
+  --theme-dark-muted: #abbdb0;
+  --theme-dark-border: #394b40;
+  --theme-dark-accent: #9dd5b4;
+  --theme-dark-selected: #2c4436;
+  --theme-dark-error: #ffae9c;
+  --theme-dark-error-surface: #402a26;
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+.theme-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.theme-toggle:hover {
+  border-color: var(--theme-toggle-border);
+  background: var(--theme-toggle-hover);
+  color: var(--theme-toggle-accent);
+}

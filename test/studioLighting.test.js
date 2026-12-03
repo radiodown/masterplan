@@ -82,10 +82,12 @@ test('현수 길이를 바꾸면 전선만 늘어나고 천장 덮개와 유리�
   assert.ok(globe.getSize(new Vector3()).distanceTo(oldGlobe.getSize(new Vector3())) < 1e-6);
 });
 
-test('네 제품의 광원이 배광에 맞고 같은 제품 두 개를 독립적으로 소등할 수 있다', (t) => {
+test('탁상등·플로어 램프·펜던트의 배광과 제품별 독립 소등을 지원한다', (t) => {
   const library = makeFurnitureModels();
   t.after(() => library.dispose());
-  for (const [id, direction] of [['0039070A', 0], ['A011800', -1], ['1640W10APP', 1], ['1053010A', 0]]) {
+  for (const [id, direction, shade = 'diffuser'] of [
+    ['0039070A', 0], ['A011800', -1], ['1640W10APP', 1], ['1053010A', 0], ['LH65MAP', 0, 'opalDiffuser'],
+  ]) {
     const item = modelPatch(id), first = library.create(item), second = library.create(item);
     const light = attachLampLight(first, productOf(item));
     assert.equal(light.parent, first);
@@ -93,8 +95,8 @@ test('네 제품의 광원이 배광에 맞고 같은 제품 두 개를 독립�
       assert.ok(light.isSpotLight && light.target.parent === first);
       assert.equal(Math.sign(light.target.position.y - light.position.y), direction);
     } else assert.ok(light.isPointLight);
-    const firstShade = first.children.find(mesh => mesh.material?.name === 'diffuser');
-    const secondShade = second.children.find(mesh => mesh.material?.name === 'diffuser');
+    const firstShade = first.children.find(mesh => mesh.material?.name === shade);
+    const secondShade = second.children.find(mesh => mesh.material?.name === shade);
     library.setLightOn(first, false);
     assert.equal(firstShade.material.emissive.getHex(), 0);
     assert.notEqual(secondShade.material.emissive.getHex(), 0);

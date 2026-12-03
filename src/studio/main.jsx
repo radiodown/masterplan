@@ -2,17 +2,19 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { createRoot } from 'react-dom/client';
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, Copy,
-  Expand, Eye, Grip, House, Layers, List, LocateFixed, Minus, Pencil, Plus, Power, Redo2, RotateCcw, RotateCw, Scan, Trash2, Undo2,
+  Eraser, Expand, Eye, Grip, House, Layers, List, LocateFixed, Minus, Pencil, Plus, Power, Redo2, RotateCcw, RotateCw, Scan, Trash2, Undo2,
 } from 'lucide-react';
 import { architecturalDrawing, dishwasherBayPose, interiorCeilingHeight, measureRoom, roomName, rooms } from '../floorPlan84b.js';
 import { PlanCanvas } from './PlanCanvas.jsx';
-import { FurnitureAddPanel, FurnitureIcon, LampSizeSelect, PlacedFurnitureList, RugToneSelect, WasherColorSelect } from './FurniturePanel.jsx';
-import { addFurniture, fridgeBayPose, fridgeBaySize, itemRange, lampSizePatch, limits, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary, speakerStandPatch } from './layout.js';
+import { ColorSwatches, FurnitureAddPanel, FurnitureIcon, LampSizeSelect, PlacedFurnitureList, WasherColorSelect } from './FurniturePanel.jsx';
+import { addFurniture, frameSurfaceOptions, fridgeBayPose, fridgeBaySize, furnitureRoom, itemRange, lampSizePatch, limits, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary, speakerStandPatch, wallCenterHeight, wallCenterRange } from './layout.js';
 import { activeSpace, createSpace, editSpace, loadWorkspaces, nameLimit, redoSpace, removeSpace, renameSpace, saveWorkspaces, stepSpace, switchSpace, templates, undoSpace } from './workspaces.js';
-import { furnishingColor, furnishingTypes, listedProductEntries, modelPatch, onebodyColorOptions, productDimensions, productOf, products, roundRugId, rugToneOf } from './productCatalog.js';
+import { furnishingColor, furnishingTypes, listedProductEntries, modelPatch, onebodyColorOptions, productDimensions, productOf, products, roundRugId, rugToneOf, rugTones } from './productCatalog.js';
+import { jatteboCovers } from './jatteboCovers.js';
 import { doorColor, fridgeColumns, fridgeSetId } from './bespokeColumns.js';
 import FridgePanels from './FridgePanels.jsx';
 import RoomPalette from './RoomPalette.jsx';
+import ThemeToggle from '../ThemeToggle.jsx';
 import './studio.css';
 import './fridge.css';
 
@@ -28,6 +30,7 @@ const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 const bound = (value, [min, max]) => Math.min(max, Math.max(min, value));
 const mm = (value) => value.toLocaleString('ko-KR');
 const sizeLabel = (size) => `${size.map(mm).join(' × ')} mm`;
+const cacheLabels = { idle: '캐시 정리', pending: '캐시 정리 중', done: '캐시 정리 완료', error: '캐시 정리 다시 시도' };
 
 function IconButton({ label, icon: Icon, ...props }) {
   return <button type="button" className="studio-icon-button" title={label} aria-label={label} {...props}><Icon size={17} aria-hidden="true" /></button>;
@@ -73,8 +76,11 @@ function Inspector({ item, items, commit, duplicate, remove }) {
 
   const warnings = placementWarnings(item, items);
   const product = productOf(item);
+  const wallArt = product?.mount === 'wall';
+  const movableFrame = product?.canRestOnSurface;
   const isRoundRug = product?.model === roundRugId;
   const support = product?.mount === 'surface' ? mountingOf(item, items).support : undefined;
+  const frameSurfaces = movableFrame ? frameSurfaceOptions(item, items) : [];
   const candidates = listedProductEntries.filter(([, candidate]) => candidate.type === item.type);
   const isOnebody = product?.model === 'bespoke-onebody';
   const catalogId = isOnebody ? onebodyColorOptions[0].id : product?.catalogId ?? item.productId;
@@ -82,8 +88,10 @@ function Inspector({ item, items, commit, duplicate, remove }) {
   const currentIsListed = candidates.some(([id]) => id === catalogId);
   const customDimensions = product && ['width', 'depth', 'height'].some((key, index) => item[key] !== product.size[index]);
   const bayExcess = item.type === 'fridge' && [item.width, item.depth, item.height].map((size, index) => Math.max(0, size - fridgeBaySize[index]));
-  const dimensions = isRoundRug ? [['지름', 'width'], ['두께', 'height']] : [['가로', 'width'], ['깊이', 'depth'], ['높이', 'height']];
-  const positionFields = [['좌우 X', 'x', 'mm'], ['상하 Z', 'z', 'mm'], ['회전', 'rotation', '°']];
+  const dimensions = product?.shape === 'round'
+    ? [['지름', 'width'], [isRoundRug ? '두께' : '높이', 'height']]
+    : [['가로', 'width'], ['깊이', 'depth'], ['높이', 'height']];
+  const positionFields = wallArt ? [['벽을 따라 이동 Z', 'z', 'mm']] : [['좌우 X', 'x', 'mm'], ['상하 Z', 'z', 'mm'], ['회전', 'rotation', '°']];
   const rotate = (degrees) => commit({ rotation: (item.rotation + degrees + 360) % 360 });
 
   return <>
@@ -93,7 +101,8 @@ function Inspector({ item, items, commit, duplicate, remove }) {
     </div>
     {product && <div className="studio-product-spec">
       <span>{product.finish}</span>
-      <div><strong>{isRoundRug ? `Ø${mm(product.size[0])} × ${product.size[2]} mm` : sizeLabel(product.size)}</strong>{product.url && <a href={product.url} target="_blank" rel="noopener">{product.columns ? '삼성 설치 가이드' : '공식 제품 정보'} <ArrowUpRight size={13} aria-hidden="true" /></a>}</div>
+      <div><strong>{isRoundRug ? `Ø${mm(product.size[0])} × ${product.size[2]} mm` : sizeLabel(product.size)}</strong>{product.url && <a href={product.url} target="_blank" rel="noopener">{movableFrame ? '미술관 작품 정보' : product.columns ? '삼성 설치 가이드' : '공식 제품 정보'} <ArrowUpRight size={13} aria-hidden="true" /></a>}</div>
+      {product.modelFile && <a href={product.modelFile} download>기본 크기 3D 모델 저장 (.glb)</a>}
     </div>}
     <div className="studio-properties">
       {product?.columns && <>
@@ -119,7 +128,9 @@ function Inspector({ item, items, commit, duplicate, remove }) {
       })} />}
       {product?.sizeFamily && <LampSizeSelect family={product.sizeFamily} value={item.productId}
         onChange={productId => commit(lampSizePatch(item, productId))} />}
-      {isRoundRug && <RugToneSelect label="배치한 러그 색상" value={rugToneOf(item).id} onChange={rugTone => commit({ rugTone })} />}
+      {product?.cover && <ColorSwatches covers options={jatteboCovers} label="배치한 예테보 커버 색상" value={item.productId}
+        onChange={productId => commit({ productId })} />}
+      {isRoundRug && <ColorSwatches options={rugTones} label="배치한 러그 색상" value={rugToneOf(item).id} onChange={rugTone => commit({ rugTone })} />}
       <InspectorField label="이름" value={item.name} onCommit={(name) => commit({ name })} />
       {product?.removableGrille && <label className="studio-field">
         <span>전면 그릴</span>
@@ -136,32 +147,54 @@ function Inspector({ item, items, commit, duplicate, remove }) {
         </select>
       </label>}
       {product?.mount && <div className="studio-lamp-settings">
-        <div><span>{product.mount === 'ceiling' ? '천장' : support ? `${support.name} 상판` : '바닥'}</span>
+        {movableFrame ? <label className="studio-field">
+          <span>그림 배치</span>
+          <select value={wallArt ? 'wall' : support ? `surface:${support.id}` : ''} onChange={event => {
+            const value = event.target.value;
+            if (value === 'wall') commit({ frameMount: 'wall' });
+            else {
+              const choice = frameSurfaces.find(({ host }) => value === `surface:${host.id}`);
+              if (choice?.patch) commit(choice.patch);
+            }
+          }}>
+            <option value="wall">거실 아트월에 걸기</option>
+            {!wallArt && !support && <option value="" disabled>바닥</option>}
+            {frameSurfaces.map(({ host }) => {
+              const room = furnitureRoom(host, items);
+              return <option key={host.id} value={`surface:${host.id}`}>
+                {`${host.name} 위${room ? ` · ${roomName(room)}` : ''}`}
+              </option>;
+            })}
+            {!frameSurfaces.length && <option disabled>올려둘 수 있는 선반이나 상판이 없어요</option>}
+          </select>
+        </label> : <div><span>{product.mount === 'ceiling' ? '천장' : support ? `${support.name} 상판` : '바닥'}</span>
           {item.type === 'lamp' && <button type="button" aria-label="조명 전원" aria-pressed={item.lightOn !== false}
             onClick={() => commit({ lightOn: item.lightOn === false })}>
             <Power size={14} aria-hidden="true" />{item.lightOn !== false ? '켜짐' : '꺼짐'}
           </button>}
-        </div>
+        </div>}
         {product.mount === 'ceiling' && <InspectorField label="천장에서 조명 하단까지" unit="mm" value={pendantDrop(item)}
           range={[item.height, Math.max(item.height, product.maxDrop)]} onCommit={drop => commit({ drop })} />}
+        {wallArt && <InspectorField label="바닥에서 그림 중심까지" unit="mm" value={wallCenterHeight(item)}
+          range={wallCenterRange(item)} onCommit={centerHeight => commit({ centerHeight })} />}
       </div>}
-      <div className="studio-property-group"><div className="studio-property-title"><h3>크기</h3>
-        {customDimensions && <button type="button" onClick={() => commit(productDimensions(product.size))}>{isRoundRug ? '기본 치수 적용' : '공식 치수 적용'}</button>}
+      <div className="studio-property-group"><div className="studio-property-title"><h3>{movableFrame ? '크기 · 그림 비율 유지' : '크기'}</h3>
+        {customDimensions && <button type="button" onClick={() => commit(productDimensions(product.size))}>{isRoundRug || movableFrame ? '기본 치수 적용' : '공식 치수 적용'}</button>}
       </div><div className="studio-fields">
         {dimensions.map(([label, key]) => <InspectorField key={key} label={label} value={item[key]}
           onCommit={(value) => commit({ [key]: value })} range={itemRange(item.type, key)} unit="mm" />)}
       </div></div>
       <div className="studio-property-group">
-        <h3>중심 위치 · 방향</h3>
+        <h3>{wallArt ? '아트월 설치 위치' : '중심 위치 · 방향'}</h3>
         <div className="studio-fields">
           {positionFields.map(([label, key, unit]) => <InspectorField key={key} label={label} value={item[key]}
             onCommit={(value) => commit({ [key]: value })} range={limits[key]} unit={unit} />)}
         </div>
-        <div className="studio-item-actions studio-rotation-actions" role="group" aria-label="가구 회전">
+        {!wallArt && <div className="studio-item-actions studio-rotation-actions" role="group" aria-label="가구 회전">
           <button type="button" aria-label="반시계 방향으로 1도 회전" onClick={() => rotate(-1)}><RotateCcw size={16} aria-hidden="true" /> −1°</button>
           <button type="button" aria-label="시계 방향으로 1도 회전" onClick={() => rotate(1)}><RotateCw size={16} aria-hidden="true" /> +1°</button>
           <button type="button" onClick={() => rotate(90)}><RotateCw size={16} aria-hidden="true" /> 90° 회전</button>
-        </div>
+        </div>}
       </div>
     </div>
     <div className="studio-item-actions" role="group" aria-label="가구 편집 도구">
@@ -216,21 +249,19 @@ function TemplateMenu({ create, close }) {
       document.removeEventListener('keydown', escape);
     };
   }, [close]);
-  const option = (key, name, summary, palette, Icon = Layers) => <button key={key} type="button" role="menuitem" onClick={() => create(key)}>
+  const option = (key, name, summary, Icon = Layers) => <button key={key} type="button" role="menuitem" onClick={() => create(key)}>
     <Icon size={16} aria-hidden="true" />
-    <span><strong>{name}</strong><small>{summary}</small>
-      {palette && <span className="studio-template-swatches" aria-hidden="true">{palette.map(([label, color]) =>
-        <i key={label} title={label} style={{ backgroundColor: color }} />)}</span>}</span>
+    <span><strong>{name}</strong><small>{summary}</small></span>
   </button>;
   return <div ref={menu} className="studio-template-menu" role="menu" aria-label="새 배치안 만들기">
-    {option('copy', '지금 배치안 복제', '현재 탭의 가구를 그대로 복사해 다른 안을 시험해요.', null, Copy)}
+    {option('copy', '지금 배치안 복제', '현재 탭의 가구를 그대로 복사해 다른 안을 시험해요.', Copy)}
     <p>템플릿에서 시작</p>
-    {Object.entries(templates).map(([key, template]) => option(key, template.name, template.summary, template.palette))}
+    {Object.entries(templates).map(([key, template]) => option(key, template.name, template.summary))}
   </div>;
 }
 
 // 배치안 탭. 탭을 바꿔도 보고 있던 방과 카메라는 그대로라 같은 자리에서 여러 안을 비교할 수 있다.
-function SpaceBar({ book, setBook, onCreated }) {
+function SpaceBar({ book, setBook }) {
   const [editing, setEditing] = useState('');
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);
@@ -238,7 +269,6 @@ function SpaceBar({ book, setBook, onCreated }) {
   function create(template) {
     setMenu(false);
     setBook(current => createSpace(current, template));
-    onCreated(templates[template]?.room);
   }
   function remove() {
     if (window.confirm(`'${active.name}' 배치안을 삭제할까요? 삭제하면 되돌릴 수 없어요.`)) setBook(current => removeSpace(current, active.id));
@@ -292,6 +322,7 @@ function App() {
   const initialWalk = params.get('view') === 'walk';
   const [book, setBook] = useState(loadWorkspaces);
   const [saveError, setSaveError] = useState(book.error);
+  const [cacheStatus, setCacheStatus] = useState('idle');
   const space = activeSpace(book);
   const [selectedId, setSelectedId] = useState(() => {
     const wanted = params.get('select');
@@ -299,7 +330,7 @@ function App() {
   });
   const [showPlacedList, setShowPlacedList] = useState(false);
   const [roomId, setRoomId] = useState(() => rooms.find(room => room.id === params.get('room'))?.id ?? 'living');
-  const [paletteView, setPaletteView] = useState(() => params.get('palette'));
+  const [paletteOpen, setPaletteOpen] = useState(() => params.has('palette'));
   const [mode, setMode] = useState(initialWalk ? 'walk' : 'plan');
   const [previewOpened, setPreviewOpened] = useState(initialWalk);
   const [zoom, setZoom] = useState(1);
@@ -317,17 +348,6 @@ function App() {
   const ToolsIcon = showPlacedList ? List : Scan;
   const room = rooms.find(({ id }) => id === roomId);
   const dimensions = measureRoom(room);
-
-  useEffect(() => {
-    if (previewOpened) return;
-    const prepare = () => setPreviewOpened(true);
-    if (window.requestIdleCallback) {
-      const idle = window.requestIdleCallback(prepare);
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = window.setTimeout(prepare, 300);
-    return () => window.clearTimeout(timer);
-  }, [previewOpened]);
 
   useEffect(() => {
     if (!book.edited) return;
@@ -369,11 +389,17 @@ function App() {
 
   function update(id, patch) {
     change(existing => patchFurniture(existing, id, patch));
+    if (patch.frameMount === 'wall') setRoomId('living');
+    if (patch.frameMount === 'surface') {
+      const room = furnitureRoom({ ...selected, ...patch }, items);
+      if (room) setRoomId(room.id);
+    }
   }
 
   function add(productId, { copy, rugTone } = {}) {
     const source = copy && rooms.find(({ boundary }) => pointInBoundary(copy.x / 1000, copy.z / 1000, boundary));
     const item = addFurniture(productId, source?.id ?? roomId, items, copy, selectedId);
+    if (productOf(item)?.mount === 'wall') setRoomId('living');
     if (productId === roundRugId && rugTone) item.rugTone = rugTone;
     change(existing => [...existing, item]);
     selectItem(item.id);
@@ -394,7 +420,6 @@ function App() {
 
   const pickRoom = useCallback((id) => {
     setRoomId(id);
-    setPaletteView(view => view === null ? null : 'current');
   }, []);
 
   function selectRoom(id) {
@@ -402,9 +427,9 @@ function App() {
     if (mode === 'plan') selectItem('');
   }
 
-  function changePaletteView(view) {
-    setPaletteView(view);
-    if (view === null && params.has('palette')) {
+  function changePaletteOpen(open) {
+    setPaletteOpen(open);
+    if (!open && params.has('palette')) {
       const url = new URL(window.location.href);
       url.searchParams.delete('palette');
       window.history.replaceState(window.history.state, '', url);
@@ -432,6 +457,16 @@ function App() {
     }
   }
 
+  async function clearCache() {
+    setCacheStatus('pending');
+    try {
+      const response = await fetch('/api/studio/cache', { method: 'POST', cache: 'no-store' });
+      setCacheStatus(response.status === 204 ? 'done' : 'error');
+    } catch {
+      setCacheStatus('error');
+    }
+  }
+
   function editOnPlan(event) {
     if (mode !== 'plan' || event.target.tagName !== 'CANVAS' || !selected || event.metaKey || event.ctrlKey || event.altKey) return;
     const direction = arrows[event.key];
@@ -449,6 +484,12 @@ function App() {
         <span className={`studio-save ${saveError ? 'error' : ''}`} role="status">
           {saveError ? <><CircleAlert size={16} aria-hidden="true" /> 브라우저 저장을 확인해 주세요</> : <><Check size={16} aria-hidden="true" /> 이 브라우저에 자동 저장</>}
         </span>
+        <button type="button" className="studio-furniture-action" title="저장된 배치와 설정을 유지하고 사이트 캐시를 정리해요"
+          disabled={cacheStatus === 'pending'} onClick={clearCache}>
+          {cacheStatus === 'done' ? <Check size={14} aria-hidden="true" /> : <Eraser size={14} aria-hidden="true" />}
+          <span aria-live="polite">{cacheLabels[cacheStatus]}</span>
+        </button>
+        <ThemeToggle />
       </div>
     </header>
     <main className="studio-main">
@@ -456,7 +497,7 @@ function App() {
         <div><h1>내 집 편집기</h1><p>운정 아이파크 포레스트 <span>·</span> 84B 확장형</p></div>
         <div className="studio-reference"><Grip size={18} aria-hidden="true" /><div><strong>{architecturalDrawing.number} 도면 기준</strong><span>실내 천장고 {mm(interiorCeilingHeight * 1000)} mm</span></div></div>
       </div>
-      <SpaceBar book={book} setBook={setBook} onCreated={(room) => { if (room) setRoomId(room); }} />
+      <SpaceBar book={book} setBook={setBook} />
       <div className="studio-workspace">
         <FurnitureAddPanel key={space.id} {...{ items, room, add }} />
 
@@ -476,7 +517,7 @@ function App() {
             </div>
           </div>
           <RoomPalette key={roomId} room={room} items={items} basicKitchen={params.get('finish') === 'basic'}
-            view={paletteView} setView={changePaletteView} />
+            open={paletteOpen} setOpen={changePaletteOpen} />
           <div className="studio-stage" data-view={mode} onKeyDown={editOnPlan}>
             {mode === 'plan' && <PlanCanvas {...{ items, roomId, selectedId, zoom, pan, setPan, zoomPlan, selectRoom }}
               selectItem={selectItem} commitMove={({ id, x, z }) => update(id, { x, z })} />}

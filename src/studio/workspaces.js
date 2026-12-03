@@ -1,4 +1,4 @@
-import { applyPreset, exampleLayout, loadLayout, presets, restoreSavedItems } from './layout.js';
+import { defaultLayout, loadLayout, restoreSavedItems } from './layout.js';
 
 // 배치안: 집 전체 가구 배치 한 벌. 여러 배치안을 탭처럼 오가며 각자 편집하고, 실행 취소 기록도 따로 둔다.
 export const workspaceStorageKey = 'forest-plan.84b.studio.workspaces.v1';
@@ -7,11 +7,7 @@ export const nameLimit = 30;
 
 export const templates = {
   blank: { name: '빈 집', summary: '가구 없이 빈 집에서 시작해요.' },
-  example: { name: '기본 예시', summary: '처음 제공한 기본 가구 배치예요.', create: () => exampleLayout },
-  ...Object.fromEntries(Object.entries(presets).map(([key, preset]) => [key, {
-    name: preset.name, summary: preset.summary, palette: preset.palette, room: preset.room,
-    create: () => applyPreset(exampleLayout, key),
-  }])),
+  example: { name: '기본 배치', summary: '저장해 둔 기본 가구 배치로 시작해요.', create: () => defaultLayout },
 };
 
 function uniqueName(base, spaces) {
@@ -97,13 +93,12 @@ function fromSpaces(list, activeId, error = false) {
   return { spaces, order: list.map(space => space.id), activeId: spaces[activeId] ? activeId : list[0].id, edited: false, error };
 }
 
-// 처음 열면 기존 단일 배치를 '내 배치'로 옮기고 서재형 거실 배치안을 함께 만든다.
+// 처음 열면 기존 단일 배치를 '내 배치'로 옮긴다.
 function firstBook() {
-  let items = exampleLayout, error = false;
+  let items = defaultLayout, error = false;
   try { items = loadLayout(); } catch { error = true; }
   const mine = makeSpace('내 배치', items, 'mine');
-  const extras = Object.keys(presets).map(key => makeSpace(templates[key].name, templates[key].create(), key));
-  return fromSpaces([mine, ...extras], mine.id, error);
+  return fromSpaces([mine], mine.id, error);
 }
 
 export function loadWorkspaces() {
@@ -112,14 +107,17 @@ export function loadWorkspaces() {
     if (saved === null) return firstBook();
     const data = JSON.parse(saved);
     if (!Array.isArray(data?.spaces) || !data.spaces.length) throw new Error('배치안이 없습니다.');
+    // 예전에 자동으로 만든 탭을 정리하되 이름을 바꾸거나 복제한 배치는 보존한다.
+    const spaces = data.spaces.filter(space => !(space?.template === 'library' && space.name === '서재형 거실'));
     const ids = new Set();
-    const list = data.spaces.map(({ id, name, template, items }) => {
+    const list = spaces.map(({ id, name, template, items }) => {
       if (typeof id !== 'string' || ids.has(id) || typeof name !== 'string' || !name.trim()) throw new Error('배치안 형식이 올바르지 않습니다.');
       ids.add(id);
       return { id, name: name.slice(0, nameLimit), template: typeof template === 'string' ? template : undefined,
         items: restoreSavedItems(items), past: [], future: [] };
     });
-    return fromSpaces(list, data.activeId);
+    const book = list.length ? fromSpaces(list, data.activeId) : firstBook();
+    return { ...book, edited: !book.error && spaces.length !== data.spaces.length };
   } catch {
     return { ...firstBook(), error: true };
   }

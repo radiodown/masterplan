@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
 import { kitchenWorktop } from '../src/floorPlan84b.js';
 import { makeFurnitureModels } from '../src/studio/furnitureModels.js';
-import { applyPreset, exampleLayout } from '../src/studio/layout.js';
+import { addFurniture, defaultLayout, exampleLayout, restoreSavedItems } from '../src/studio/layout.js';
 import { modelPatch, products } from '../src/studio/productCatalog.js';
 
 test('가구의 발과 봉제선을 포함한 외형이 편집 치수와 회전한 배치 영역에 맞는다', (t) => {
@@ -37,17 +37,15 @@ test('제품 번호가 없는 기존 가구와 복제본도 독립적으로 배�
   assert.equal(copy.children[0].geometry, mismatched.children[0].geometry);
 });
 
-test('스테나레드의 석영 상판이 조리대 끝에 맞닿고 서재형 거실에서도 네 자리가 유지된다', t => {
+test('스테나레드의 석영 상판이 조리대 끝에 맞닿고 기본 배치에 의자 네 개가 있다', t => {
   const item = exampleLayout.find(item => item.productId === '604.678.87');
   const [end, back, , front] = kitchenWorktop.sections[2];
   assert.deepEqual([item.width, item.depth, item.height], [1400, 750, 740]);
   assert.equal(item.x + item.width / 2, Math.round(end * 1000));
   assert.equal(item.z, Math.round((back + front) * 500));
-  for (const items of [exampleLayout, applyPreset(exampleLayout, 'library')]) {
-    assert.equal(items.filter(i => i.productId === item.productId).length, 1);
-    assert.ok(!items.some(i => i.productId === '803.657.17'));
-    assert.equal(items.filter(i => i.id.startsWith('example-dining-chair-')).length, 4);
-  }
+  assert.equal(exampleLayout.filter(i => i.productId === item.productId).length, 1);
+  assert.ok(!exampleLayout.some(i => i.productId === '803.657.17'));
+  assert.equal(exampleLayout.filter(i => i.id.startsWith('example-dining-chair-')).length, 4);
   const library = makeFurnitureModels();
   t.after(() => library.dispose());
   const root = library.create(item);
@@ -104,6 +102,37 @@ test('홀메루드 긴 선반은 앞뒤로 열리고 짧은 칸의 중앙에만 
   }
   assert.equal(mm(hit([.32, .25, .06], [0, -1, 0]).point.y), 180);
   assert.equal(mm(hit([0, .01, .002], [0, 1, 0]).point.y), 70);
+});
+
+test('거실 홀메루드 두 개의 소품은 선반에 닿고 예전 배치와 복제본에서도 구성이 유지된다', t => {
+  const library = makeFurnitureModels();
+  t.after(() => library.dispose());
+  const tables = defaultLayout.filter(item => item.productId === '005.414.23');
+  const legacy = tables.map(({ shelfSet, ...item }) => item);
+  const restored = restoreSavedItems(legacy);
+  assert.deepEqual(restored.map(item => item.shelfSet).sort(), ['keepsakes', 'reading']);
+  for (const item of restored) {
+    const root = library.create(item);
+    root.scale.set(item.width / 1000, item.height / 1000, item.depth / 1000);
+    root.updateMatrixWorld(true);
+    const bounds = new Map(root.children.map(mesh => [mesh.material.name, new Box3().setFromObject(mesh, true)]));
+    const keepsakes = item.shelfSet === 'keepsakes';
+    for (const [finish, bottom, ceiling] of [
+      ['terracotta', .180, .385], [keepsakes ? 'bookCloth' : 'printedJacket', .400, .505],
+      ...(keepsakes ? [['walnutVeneer', .180, .385]] : []),
+    ]) {
+      const box = bounds.get(finish);
+      assert.ok(box && Math.abs(box.min.y - bottom) < 1e-6, finish);
+      assert.ok(box.max.y < ceiling && box.min.z > -.15 && box.max.z < .15, finish);
+    }
+    assert.equal(bounds.has('walnutVeneer'), keepsakes);
+    const pottery = bounds.get('stoneware');
+    assert.ok(keepsakes ? pottery.min.x > .16 : pottery.max.x < .1435);
+    const copy = addFurniture(null, 'living', restored, item);
+    assert.equal(copy.shelfSet, item.shelfSet);
+    const copied = library.create(copy);
+    assert.deepEqual(copied.children.map(mesh => mesh.geometry.uuid), root.children.map(mesh => mesh.geometry.uuid));
+  }
 });
 
 test('원바디의 가로 또는 높이를 편집해도 두 도어와 전면 타공이 맞물리고 유리 뒤로 드럼이 보인다', (t) => {

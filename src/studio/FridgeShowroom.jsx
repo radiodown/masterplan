@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { createFrameRequest } from '../renderFrame.js';
+import ThemeToggle from '../ThemeToggle.jsx';
 import { doorColor, fridgeColumns, fridgeSetId } from './bespokeColumns.js';
 import { makeFurnitureModels } from './furnitureModels.js';
 import FridgePanels from './FridgePanels.jsx';
@@ -169,7 +170,10 @@ export default function FridgeShowroom({ item, commit, close }) {
     <header className="fridge-showroom-header">
       <div><p>삼성전자 <span> / </span> BESPOKE</p><h1>키친핏 1도어 3종 세트</h1></div>
       {close ? <button type="button" onClick={close} aria-label="제품 보기 닫기"><X size={20} /></button>
-        : <a href={'/studio/?room=kitchen&select=' + fridgeSetId}><ArrowLeft size={15} />내 집 편집기</a>}
+        : <div className="fridge-header-actions">
+          <a href={'/studio/?room=kitchen&select=' + fridgeSetId}><ArrowLeft size={15} />내 집 편집기</a>
+          <ThemeToggle />
+        </div>}
     </header>
     <div className="fridge-showroom-body">
       <div className="fridge-stage">

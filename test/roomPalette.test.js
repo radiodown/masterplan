@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rooms } from '../src/floorPlan84b.js';
 import { finishes84b, roomFinishes } from '../src/finishSchedule84b.js';
-import { applyPreset, exampleLayout, presetFurniture, presets, validateItems } from '../src/studio/layout.js';
-import { currentRoomPalette, livingSchemes } from '../src/studio/roomPalette.js';
+import { exampleLayout } from '../src/studio/layout.js';
+import { currentRoomPalette } from '../src/studio/roomPalette.js';
 
 const room = id => rooms.find(space => space.id === id);
 const share = (rows, color) => rows.find(row => row.color === color)?.percent ?? 0;
@@ -55,16 +55,4 @@ test('맞춤 냉장고 도어는 같은 색을 합산하고 색·출처를 함�
   const one = currentRoomPalette(room('kitchen'), [{ ...fridge, panelColors: { fridge: '#123abc' } }]);
   assert.ok(Math.abs(both.percent - 2 * share(one, '#123abc')) <= .11);
   assert.equal(share(currentRoomPalette(room('kitchen'), [fridge]), '#123abc'), 0);
-});
-
-test('거실 배색안은 앞서 제안한 커튼·러그, 소파, 목재, 쿠션 순서의 목표 비율을 유지한다', () => {
-  assert.deepEqual(livingSchemes.oak.colors.map(row => row[2]), [47, 28, 19, 6]);
-  assert.deepEqual(livingSchemes.cognac.colors.map(row => row[2]), [40, 32, 22, 6]);
-});
-
-test('서재형 거실 미리보기는 러그를 포함해 저장한 실제 배치의 팔레트와 같다', () => {
-  const preview = currentRoomPalette(room('living'), presetFurniture(presets.library));
-  const restored = validateItems(JSON.parse(JSON.stringify(applyPreset(exampleLayout, 'library'))));
-  assert.deepEqual(currentRoomPalette(room('living'), restored), preview);
-  assert.ok(share(preview, '#cdbd9f') > 0);
 });

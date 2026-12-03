@@ -18,17 +18,6 @@ const finishTones = {
   basicWorktop: '브라운 헤이즈', worktop: '비앙코', upperCabinet: '다크 우드', cabinetPet: '웜 화이트',
 };
 
-export const livingSchemes = {
-  oak: { title: 'A · 크림과 꿀빛 오크', colors: [
-    ['#f2e8d5', '크림', 47, '커튼·러그'], ['#d6c3a3', '오트밀', 28, '소파'],
-    ['#b88a5b', '꿀빛 오크', 19, '책장·테이블'], ['#878661', '바랜 올리브', 6, '쿠션'],
-  ] },
-  cognac: { title: 'B · 밀크티와 코냑', colors: [
-    ['#e7d3b6', '밀크티', 40, '커튼·러그'], ['#b17c58', '코냑 브라운', 32, '소파'],
-    ['#76533e', '월넛', 22, '책장·테이블'], ['#97574d', '벽돌색', 6, '쿠션'],
-  ] },
-};
-
 // Only solid spans carry a wall finish. Keep the open living/kitchen boundary and glazing out of the take-off.
 const wallBands = [...perimeterWalls, ...interiorWalls].map(rect => [rect, 0, interiorCeilingHeight]);
 for (const [rect, sill, head] of [...facadeOpenings, balconyDoorOpening, ...doors.map(door => [door.rect, 0, doorOpeningHeight(door)])]) {
@@ -137,8 +126,9 @@ export function currentRoomPalette(room, items, basicKitchen = false) {
       const { color, label } = rugToneOf(item);
       add(color, label, item.name + ' · ' + label, Math.PI * (item.width / 2000) ** 2);
     } else {
-      const area = item.width * Math.max(item.depth, item.height) / 1e6;
-      add(furnishingColor(item), item.name, product ? item.name + ' · ' + product.finish : item.name, area);
+      const fraction = product?.footprint?.reduce((sum, part) => sum + part.width * part.depth, 0) ?? 1;
+      const area = item.width * Math.max(item.depth * fraction, item.height) / 1e6;
+      add(furnishingColor(item), product?.cover?.label ?? item.name, product ? item.name + ' · ' + product.finish : item.name, area);
     }
   }
   return percentages(colors.values());

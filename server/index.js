@@ -20,6 +20,10 @@ app.use('/api', (_request, response, next) => {
   next();
 });
 
+app.post('/api/studio/cache', (_request, response) => {
+  response.set('Clear-Site-Data', '"cache"').status(204).end();
+});
+
 app.get('/api/plan', async (_request, response) => {
   let plan;
   try {

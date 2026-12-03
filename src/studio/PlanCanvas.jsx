@@ -3,6 +3,7 @@ import { finishes84b, finishSampleUrl, roomFinishes } from '../finishSchedule84b
 import { balconyDoor, bathServiceBoundary, bathrooms, doorLeaves, doors, facadeOpenings, interiorWalls, kitchenWallCabinets, kitchenWorktop, kitchenWorktopOutline, outline, perimeterWalls, powderVanity, rooms, shoeCabinet, showerScreenLayout, storageLayouts, structure } from '../floorPlan84b.js';
 import { fixedFixtures, fridgeBayRect, itemContains, limits, patchFurniture, placementWarnings, planOrder, pointInBoundary } from './layout.js';
 import { furnishingColor, productOf } from './productCatalog.js';
+import { jatteboModule } from './jatteboCovers.js';
 import { columnCenter, columnWidth, doorColor, fridgeSetSize } from './bespokeColumns.js';
 
 const CENTER = [5.2, 7.69];
@@ -137,6 +138,18 @@ function drawBath(context, bath) {
   context.restore();
 }
 
+function traceLeftChaise(context, w, d, shortDepth, gap = 0) {
+  const left = -w / 2 - gap, right = w / 2 + gap, rear = -d / 2 - gap;
+  const front = d / 2 + gap, step = d * (shortDepth - .5) + gap;
+  context.moveTo(left, rear); context.lineTo(right, rear); context.lineTo(right, step);
+  context.lineTo(gap, step); context.lineTo(gap, front); context.lineTo(left, front); context.closePath();
+}
+
+function traceCapsule(context, w, d, product, gap = 0) {
+  const endRadius = w * product.size[1] / (2 * product.size[0]);
+  context.roundRect(-w / 2 - gap, -d / 2 - gap, w + 2 * gap, d + 2 * gap, { x: endRadius + gap, y: d / 2 + gap });
+}
+
 function drawFurniture(context, item, active, warning, scale) {
   const w = item.width / 1000, d = item.depth / 1000;
   const x = -w / 2, z = -d / 2;
@@ -148,10 +161,12 @@ function drawFurniture(context, item, active, warning, scale) {
   context.rotate(item.rotation * Math.PI / 180);
   context.beginPath();
   if (product?.shape === 'round' || ['nessino', 'gladom', 'castore', 'olive-tree'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
+  else if (product?.shape === 'capsule') traceCapsule(context, w, d, product);
   else if (item.type === 'lamp' && product?.baseOffsetX != null) {
     const [width, depth] = product.size, diameter = product.baseDiameter ?? depth;
     context.ellipse(w * product.baseOffsetX / width, 0, w * diameter / (2 * width), d * diameter / (2 * depth), 0, 0, Math.PI * 2);
   }
+  else if (model === 'jattebo') traceLeftChaise(context, w, d, product.footprint[1].depth);
   else if (model === 'holmerud') context.rect(x, z, w, d);
   else if (model === 'leak-stereo-130') {
     const depth = product.cabinet[1] / product.size[1];
@@ -175,7 +190,16 @@ function drawFurniture(context, item, active, warning, scale) {
     context.lineWidth = .85 / scale;
     context.stroke();
   }
-  if (item.type === 'sofa') {
+  if (model === 'jattebo') {
+    const [width, depth] = product.size, arm = jatteboModule.armWidth / width;
+    const short = product.footprint[1].depth, reach = jatteboModule.seatDepth / depth, back = short - reach;
+    panel(-.5 + arm / 2, (short - 1) / 2, arm - .002, short - .002, .021, '#ffffff12');
+    panel((arm - .5) / 2, (back - 1) / 2, .5 - arm - .002, back - .002, .021, '#ffffff1f');
+    panel(.25, (back - 1) / 2, .498, back - .002, .021, '#ffffff1f');
+    panel(.25, short - .5 - reach / 2, .497, reach - .003, .025, '#ffffff19');
+    const inner = (-.5 + arm) * w, step = (short - .5) * d, seatRear = (back - .5) * d;
+    polygon(context, [[inner, seatRear], [0, seatRear], [0, -z], [x, -z], [x, step], [inner, step]], '#ffffff19', '#434a404a');
+  } else if (item.type === 'sofa') {
     const arm = model === 'kivik' ? 245 / product.size[0] : .09;
     const seats = model === 'kivik' ? 2 : 3;
     const span = 1 - 2 * arm;
@@ -190,8 +214,18 @@ function drawFurniture(context, item, active, warning, scale) {
     for (const side of [-1, 1]) panel(side * .227, -.355 + side * .005, .418, .17, .049, '#faf5e9');
     panel(0, .125, .958, .704, .043, '#9eafa0');
     panel(0, -.165, .957, .123, .029, '#c3cec0');
-  } else if (item.type === 'table') {
-    if (model === 'gladom') {
+  } else if (item.type === 'table' || model === 'esel-stool') {
+    if (model === 'stockholm-glass-table') {
+      context.beginPath();
+      context.ellipse(0, 0, w * .481, d * .481, 0, 0, Math.PI * 2);
+      context.fillStyle = '#e8e9df';
+      context.fill();
+      context.moveTo(-w * .476, 0); context.lineTo(w * .476, 0);
+      context.moveTo(0, -d * .476); context.lineTo(0, d * .476);
+      context.strokeStyle = '#ac8c5f';
+      context.lineWidth = 1 / scale;
+      context.stroke();
+    } else if (model === 'gladom') {
       context.beginPath();
       context.ellipse(0, 0, w * .45, d * .45, 0, 0, Math.PI * 2);
       context.strokeStyle = '#ffffff80';
@@ -207,6 +241,7 @@ function drawFurniture(context, item, active, warning, scale) {
       }
     } else {
       context.save();
+      context.clip();
       context.beginPath();
       context.roundRect(-w * .486, -d * .474, w * .972, d * .948, .04 * Math.min(w, d));
       context.clip();
@@ -320,6 +355,8 @@ function drawFurniture(context, item, active, warning, scale) {
       panel((headX + .12 * headLength) / width, 0, headLength / width, headWidth / depth, .009, '#353638');
       rectangle(context, [(headX + .50 * headLength) / width * w, -d * .24,
         (headX + .60 * headLength) / width * w, d * .24], lit ? '#ffda96' : '#797a78');
+    } else if (model === 'mina-l') {
+      head(0, w / 2, d / 2);
     } else if (model === 'isjakt') {
       const { upper, reading } = product.heads;
       const sx = w / product.size[0], sz = d / product.size[1];
@@ -343,6 +380,13 @@ function drawFurniture(context, item, active, warning, scale) {
   } else if (item.type === 'dishwasher') {
     panel(0, .427, .96, .098, .012, '#555a59');
     panel(.10, .427, .17, .037, .009, '#a5b2b0');
+  } else if (item.type === 'plant' && product?.baseDiameter) {
+    const ratio = product.baseDiameter / product.size[0];
+    context.beginPath();
+    context.ellipse(0, 0, w * ratio / 2, d * ratio / 2, 0, 0, Math.PI * 2);
+    context.strokeStyle = detail;
+    context.lineWidth = 1 / scale;
+    context.stroke();
   } else if (product?.columns) {
     const width = columnWidth / fridgeSetSize[0];
     for (const [index, column] of product.columns.entries()) {
@@ -364,6 +408,10 @@ function drawFurniture(context, item, active, warning, scale) {
     const gap = 5 / scale;
     if (product?.shape === 'round') {
       context.beginPath(); context.ellipse(0, 0, w / 2 + gap, d / 2 + gap, 0, 0, Math.PI * 2); context.stroke();
+    } else if (product?.shape === 'capsule') {
+      context.beginPath(); traceCapsule(context, w, d, product, gap); context.stroke();
+    } else if (model === 'jattebo') {
+      context.beginPath(); traceLeftChaise(context, w, d, product.footprint[1].depth, gap); context.stroke();
     } else context.strokeRect(x - gap, z - gap, w + gap * 2, d + gap * 2);
   }
   context.restore();

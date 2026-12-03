@@ -7,6 +7,7 @@ import { Overview } from './Overview.jsx';
 import { Interest, Schedule } from './Details.jsx';
 import { Repayment } from './Repayment.jsx';
 import { HomeItems } from './HomeItems.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 import { Dialog, Money, SelectField, UnitField, longDate } from './ui.jsx';
 import './styles.css';
 
@@ -50,9 +51,12 @@ function Header({ page, saveState, retrySave }) {
         <Icon size={18} strokeWidth={1.8} aria-hidden="true" />{label}
       </a>)}
     </nav>
-    <div className="save-container" role="status">
-      {saveState === 'error' ? <button className="save-pill save-error" type="button" onClick={retrySave}><SaveIcon size={15} />{label}</button>
-        : <span className={`save-pill ${saveState}`}><SaveIcon size={15} aria-hidden="true" />{label}</span>}
+    <div className="topbar-actions">
+      <div role="status">
+        {saveState === 'error' ? <button className="save-pill save-error" type="button" onClick={retrySave}><SaveIcon size={15} />{label}</button>
+          : <span className={`save-pill ${saveState}`}><SaveIcon size={15} aria-hidden="true" />{label}</span>}
+      </div>
+      <ThemeToggle />
     </div>
   </div></header>;
 }

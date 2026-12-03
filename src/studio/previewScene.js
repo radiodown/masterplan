@@ -33,9 +33,14 @@ async function uploadWalkTextures(renderer, scene, isCurrent) {
 }
 
 export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  viewport.append(renderer.domElement);
+  const canvas = renderer.domElement;
+  viewport.append(canvas);
+  const savedFrames = new Map();
+  let displayedCanvas = canvas;
+  let renderedMode;
+  let renderSize;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e9e7e1');
   const lighting = lightInterior(scene, renderer, { walkthrough: true });
@@ -46,11 +51,12 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   const building = makeBuilding(model, { openFridgeBay: true, openDishwasherBay: true, includeUtilityWasher: false,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), onFinishLoad() {
       finishesLoaded = true;
-      requestRender();
-    }, onDoorStateChange: requestRender });
-  const furniture = makeFurniture(renderer);
+      sceneChanged();
+    }, onDoorStateChange: sceneChanged });
+  const furniture = makeFurniture(renderer, sceneChanged);
   scene.add(furniture.group);
-  const walkRenderer = createWalkRenderer(renderer, scene);
+  let walkRenderer;
+  let fullHeight;
 
   const orbit = new THREE.PerspectiveCamera(42, 1, .05, 110);
   const eye = new THREE.PerspectiveCamera(65, 1, .04, 80);
@@ -62,6 +68,7 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   let items = [], selected = '';
   let yaw = 0, pitch = 0, eyeHeight = 1.6;
   let pointer, roomId = 'living';
+  let walkRoomId;
   let tapStart;
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const floorRay = new THREE.Raycaster();
@@ -73,14 +80,75 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   let needsRender = false;
   let disposed = false, walkReady = false, enteringView = false;
   let prepared = new Map(), lightKey;
-  let nextRoom = 0, warmTimer;
-  const samplePosition = new THREE.Vector3();
   const lastLightPosition = new THREE.Vector3();
 
   function setWalkReady(ready) {
     if (ready === walkReady) return;
     walkReady = ready;
     onWalkReady(ready);
+  }
+
+  function showCanvas(next) {
+    if (displayedCanvas === next) return;
+    if (displayedCanvas) displayedCanvas.hidden = true;
+    if (next) next.hidden = false;
+    displayedCanvas = next;
+  }
+
+  function matchesSize(previous) {
+    return previous && previous[0] === size[0] && previous[1] === size[1];
+  }
+
+  function restoreFrame() {
+    const saved = savedFrames.get(mode);
+    const previous = renderedMode === mode && matchesSize(renderSize) ? canvas
+      : matchesSize(saved?.size) ? saved.canvas : undefined;
+    showCanvas(previous);
+    if (!previous) {
+      queueRender();
+      return;
+    }
+    needsRender = false;
+    if (mode === 'walk') {
+      enteringView = false;
+      setWalkReady(true);
+    }
+  }
+
+  function prepareCanvas() {
+    // Keep one image per view. Copy only when the shared WebGL canvas is about to be overwritten.
+    if (renderedMode && (renderedMode !== mode || !matchesSize(renderSize))) {
+      let saved = savedFrames.get(renderedMode);
+      if (!saved) {
+        const image = document.createElement('canvas');
+        image.hidden = true;
+        viewport.append(image);
+        saved = { canvas: image, context: image.getContext('2d') };
+        savedFrames.set(renderedMode, saved);
+      }
+      if (saved.context) {
+        saved.canvas.width = canvas.width;
+        saved.canvas.height = canvas.height;
+        saved.context.drawImage(canvas, 0, 0);
+        saved.size = renderSize;
+      }
+    }
+    if (!matchesSize(renderSize)) {
+      renderer.setSize(...size, false);
+      renderSize = size;
+    }
+  }
+
+  function forgetFrame(view) {
+    const saved = savedFrames.get(view);
+    if (saved) saved.size = undefined;
+    if (renderedMode === view) renderedMode = undefined;
+  }
+
+  function sceneChanged() {
+    forgetFrame('orbit');
+    forgetFrame('walk');
+    queueRender();
   }
 
   function walkLightKey() {
@@ -94,8 +162,9 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
     return [areas, points, spots].join('/');
   }
 
-  function setWalkLighting(position, room = rooms.find(room => pointInBoundary(position.x, position.z, room.boundary))
-    ?? rooms.find(room => room.id === roomId)) {
+  function setWalkLighting(position) {
+    const room = rooms.find(room => pointInBoundary(position.x, position.z, room.boundary))
+      ?? rooms.find(room => room.id === roomId);
     building.setWalkPosition(position);
     lighting.setRoom(room);
     furniture.lightView(position, room?.id);
@@ -104,53 +173,32 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   async function prepareWalk(key) {
     const cache = prepared;
     const first = cache.size === 0;
+    const isCurrent = () => !disposed && mode === 'walk' && !viewport.hidden && prepared === cache;
     cache.set(key, 'compiling');
     try {
       await renderer.compileAsync(scene, eye);
-      const isCurrent = () => !disposed && prepared === cache;
       if (first && isCurrent()) await uploadWalkTextures(renderer, scene, isCurrent);
     } catch (error) {
       // A driver without working precompilation can still render on first use.
       console.warn('1인칭 셰이더 사전 준비를 마치지 못했습니다.', error);
     } finally {
       if (!disposed && cache === prepared) {
-        cache.set(key, 'ready');
-        if (key === lightKey && mode !== 'orbit') requestRender();
-        else scheduleRoomWarmup();
+        if (first && !isCurrent()) cache.delete(key);
+        else cache.set(key, 'ready');
+        if (mode === 'walk' && key === lightKey) queueRender();
       }
-    }
-  }
-
-  function warmNextRoom() {
-    warmTimer = undefined;
-    if (mode !== 'plan' || !walkReady || [...prepared.values()].includes('compiling')) return;
-    while (nextRoom < rooms.length) {
-      const room = rooms[nextRoom++], [x, z] = viewpoints[room.id];
-      setWalkLighting(samplePosition.set(x, eyeHeight, z), room);
-      const key = walkLightKey();
-      if (!prepared.has(key)) {
-        // compileAsync submits the current lighting before yielding. Restore the user's view immediately.
-        void prepareWalk(key);
-        break;
-      }
-    }
-    setWalkLighting(eye.position);
-  }
-
-  function scheduleRoomWarmup() {
-    if (mode === 'plan' && warmTimer === undefined && nextRoom < rooms.length) {
-      warmTimer = setTimeout(warmNextRoom, 150);
     }
   }
 
   const frame = createFrameRequest(time => {
-    if (mode === 'orbit' || (mode === 'walk' && walkReady && prepared.get(lightKey) === 'ready')) movement.advance(time);
-    if (building.advanceDoors(time, mode === 'walk' ? blocksDoorMotion : undefined)) {
+    if (!mode || mode === 'plan') return;
+    const walking = mode === 'walk';
+    if (!walking || (walkReady && prepared.get(lightKey) === 'ready')) movement.advance(time);
+    if (building.advanceDoors(time, walking ? blocksDoorMotion : undefined)) {
       lighting.updateShadows();
-      requestRender();
+      sceneChanged();
     }
-    if (!needsRender || !mode || (mode !== 'plan' && (viewport.hidden || !size[0]))) return;
-    const walking = mode !== 'orbit';
+    if (!needsRender || viewport.hidden || !size[0]) return;
     if (walking && !finishesLoaded) return;
     needsRender = false;
     const position = walking ? eye.position : controls.target;
@@ -160,36 +208,43 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
         lightKey = walkLightKey();
       } else {
         lighting.setRoom();
+        scene.background = null;
         furniture.lightView(position);
       }
       lastLightPosition.copy(position);
       lightingDirty = false;
     }
+    if (walking && prepared.get(lightKey) !== 'ready') {
+      if (enteringView) setWalkReady(false);
+      if (!prepared.has(lightKey)) void prepareWalk(lightKey);
+      return;
+    }
+    prepareCanvas();
     if (walking) {
-      if (prepared.get(lightKey) !== 'ready') {
-        if (enteringView) setWalkReady(false);
-        if (!prepared.has(lightKey)) void prepareWalk(lightKey);
-        return;
-      }
-      // Drawing once while the plan is open also uploads geometry and textures before entry.
+      walkRenderer ??= createWalkRenderer(renderer, scene);
       walkRenderer.render(eye);
       enteringView = false;
       setWalkReady(true);
-      scheduleRoomWarmup();
     } else renderer.render(scene, orbit);
+    renderedMode = mode;
+    showCanvas(canvas);
   });
 
-  function requestRender() {
-    if (!mode) return;
+  function queueRender() {
+    if (!mode || mode === 'plan') return;
     needsRender = true;
     frame.request();
+  }
+
+  function requestRender() {
+    forgetFrame(mode);
+    queueRender();
   }
 
   function syncFurniture() {
     if (appliedItems !== items) {
       if (furniture.update(items)) prepared = new Map();
-      nextRoom = 0;
-      walkRenderer.invalidate();
+      walkRenderer?.invalidate();
       appliedItems = items;
       lightingDirty = true;
       lighting.updateShadows();
@@ -199,14 +254,13 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = viewport;
-    if (!width || !height || (width === size[0] && height === size[1])) return;
+    if (!width || !height || (width === size[0] && height === size[1])) return false;
     size = [width, height];
     for (const camera of [orbit, eye]) {
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
     }
-    renderer.setSize(width, height, false);
-    requestRender();
+    return true;
   }
 
   function resetOrbit() {
@@ -233,7 +287,7 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   }
 
   function jump(id) {
-    const [x, z, angle, tilt = 0] = startViewpoint(id, items);
+    const [x, z, angle, tilt = 0] = startViewpoint(id, items, selected);
     const room = rooms.find((candidate) => candidate.id === id);
     const offsets = [0, .2, -.2, .4, -.4, .6, -.6, .8, -.8, 1, -1, 1.4, -1.4, 1.8, -1.8];
     for (const dz of offsets) {
@@ -299,7 +353,7 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
     scene.traverseVisible(object => { if (object.isMesh) meshes.push(object); });
     const [hit] = doorRay.intersectObjects(meshes, false);
     if (!hit || !building.toggleDoor(hit.object)) return false;
-    requestRender();
+    sceneChanged();
     return true;
   }
 
@@ -333,9 +387,12 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
   const handlers = { pointerdown: startLook, pointermove: look, pointerup: endLook, pointercancel: endLook,
     lostpointercapture: endLook, keydown: openOrCloseDoor };
   for (const [event, handler] of Object.entries(handlers)) viewport.addEventListener(event, handler);
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(() => {
+    if (resize() && mode && mode !== 'plan') restoreFrame();
+  });
   observer.observe(viewport);
   controls.addEventListener('change', requestRender);
+  canvas.addEventListener('webglcontextrestored', sceneChanged);
   resize();
   resetOrbit();
 
@@ -343,47 +400,59 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
     setMode(nextMode, id) {
       if (nextMode === mode && id === roomId) return;
       const changedMode = nextMode !== mode;
-      const changedModel = !mode || (nextMode === 'orbit') !== (mode === 'orbit');
       mode = nextMode;
       tapStart = pointer = undefined;
       roomId = id;
       controls.enabled = mode === 'orbit';
       movement.stop();
-      const walking = mode !== 'orbit';
+      if (changedMode) setWalkReady(false);
+      if (mode === 'plan') {
+        needsRender = false;
+        frame.cancel();
+        return;
+      }
+      const walking = mode === 'walk';
       enteringView = walking;
       lightingDirty = true;
-      if (changedModel) {
+      if (walking !== fullHeight) {
+        fullHeight = walking;
         building.setHeight(walking, { indoors: walking });
-        walkRenderer.invalidate();
+        walkRenderer?.invalidate();
         lighting.updateShadows();
-        syncFurniture();
       }
-      if (walking && !jump(roomId) && changedMode) {
-        const alternative = rooms.find(({ id }) => id !== roomId && canStand(...viewpoints[id].slice(0, 2)));
-        if (alternative) {
-          jump(alternative.id);
-          onWalkStatus(`요청한 공간이 가구로 막혀 ${roomName(alternative)}에서 시작했어요.`);
-        } else {
-          const [x, z, angle, tilt = 0] = startViewpoint(roomId, items);
-          eye.position.set(x, eyeHeight, z);
-          yaw = THREE.MathUtils.degToRad(angle);
-          pitch = THREE.MathUtils.degToRad(tilt);
-          orient();
+      syncFurniture();
+      if (walking && (walkRoomId !== roomId || !canStand(eye.position.x, eye.position.z))) {
+        walkRoomId = roomId;
+        if (!jump(roomId) && changedMode) {
+          const alternative = rooms.find(({ id }) => id !== roomId && canStand(...viewpoints[id].slice(0, 2)));
+          if (alternative) {
+            jump(alternative.id);
+            onWalkStatus(`요청한 공간이 가구로 막혀 ${roomName(alternative)}에서 시작했어요.`);
+          } else {
+            const [x, z, angle, tilt = 0] = startViewpoint(roomId, items, selected);
+            eye.position.set(x, eyeHeight, z);
+            yaw = THREE.MathUtils.degToRad(angle);
+            pitch = THREE.MathUtils.degToRad(tilt);
+            orient();
+          }
         }
       }
       resize();
-      requestRender();
+      restoreFrame();
     },
     setFurniture(nextItems, nextSelected) {
       const changed = items !== nextItems;
+      if (changed) sceneChanged();
+      else if (selected !== nextSelected) forgetFrame('orbit');
       items = nextItems;
       selected = nextSelected;
-      if (!mode || (mode !== 'orbit' && !changed)) return;
+      if (!mode || mode === 'plan' || (mode === 'walk' && !changed)) return;
       syncFurniture();
       if (mode === 'walk' && !canStand(eye.position.x, eye.position.z)) jump(roomId);
       requestRender();
     },
     setEye(height, angle) {
+      forgetFrame('walk');
       eyeHeight = height / 100;
       eye.fov = angle;
       eye.updateProjectionMatrix();
@@ -393,7 +462,7 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
     },
     setDaylightBrightness(percent) {
       lighting.setDaylightBrightness(percent / 100);
-      requestRender();
+      sceneChanged();
     },
     shiftView(factor) {
       const offset = orbit.position.clone().sub(controls.target);
@@ -406,19 +475,20 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
     turn(radians) { yaw += radians; orient(); },
     dispose() {
       disposed = true;
-      clearTimeout(warmTimer);
       observer.disconnect();
       movement.dispose();
       frame.cancel();
       controls.removeEventListener('change', requestRender);
+      canvas.removeEventListener('webglcontextrestored', sceneChanged);
       controls.dispose();
       for (const [event, handler] of Object.entries(handlers)) viewport.removeEventListener(event, handler);
-      walkRenderer.dispose();
+      walkRenderer?.dispose();
       furniture.dispose();
       building.dispose();
       lighting.dispose();
       renderer.dispose();
-      renderer.domElement.remove();
+      canvas.remove();
+      for (const saved of savedFrames.values()) saved.canvas.remove();
     },
   };
 }

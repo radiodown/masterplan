@@ -1,6 +1,7 @@
 import { fridgeColumns, fridgeSetId, fridgeSetSize } from './bespokeColumns.js';
 import { tizioProducts } from './tizioSizes.js';
 import { tolomeoProducts } from './tolomeoSizes.js';
+import { jatteboProducts } from './jatteboCovers.js';
 
 export const furnishingTypes = {
   sofa: { name: '소파', color: '#728b78' },
@@ -30,7 +31,7 @@ export const customSize = [1000, 600, 800];
 export const roundRugId = 'round-pile-rug';
 export const rugTones = [
   { id: 'milk', label: '밀크 화이트', color: '#f3eee5' },
-  { id: 'oatmeal', label: '오트밀 베이지', color: '#d7c4a8' },
+  { id: 'oatmeal', label: '오트밀 베이지', color: '#d7c4a8', hint: '월넛 가구에 추천하는 따뜻한 베이지' },
   { id: 'greige', label: '웜 그레이지', color: '#b8afa4' },
   { id: 'sage', label: '세이지 그린', color: '#a5af98' },
 ];
@@ -52,6 +53,8 @@ const lintonCabinet = {
   stand: { size: [300, 330, 437], url: 'https://www.wharfedale.co.uk/products/linton-stands?variant=49337436012892' },
 };
 
+const cereshomeOak = '#c5a077';
+
 // 제조사 제품 페이지에 표기된 외형 치수를 가로 × 깊이 × 높이(mm) 순서로 기록합니다.
 export const products = {
   '694.828.31': {
@@ -62,6 +65,7 @@ export const products = {
     brand: 'IKEA', type: 'sofa', model: 'kivik', listed: false, name: '쉬비크 2인 소파', size: [1900, 950, 830], color: '#a89c8c',
     finish: '티블레뷔 베이지/그레이', url: 'https://www.ikea.com/kr/ko/p/kivik-2-seat-sofa-tibbleby-beige-grey-s19440594/',
   },
+  ...jatteboProducts,
   '890.052.64': {
     brand: 'IKEA', type: 'bed', model: 'malm', name: '말름 침대 프레임', size: [1660, 2090, 1000], color: '#ede7db',
     finish: '화이트 · 150 × 200 cm 매트리스용', url: 'https://www.ikea.com/kr/ko/p/malm-bed-frame-high-white-s89005264/',
@@ -79,10 +83,22 @@ export const products = {
     brand: 'IKEA', type: 'table', model: 'lack', name: '라크 커피테이블', size: [900, 550, 450], color: '#f0ebe2',
     finish: '화이트', url: 'https://www.ikea.com/kr/ko/p/lack-coffee-table-white-70449906/',
   },
+  '005.865.53': {
+    brand: 'IKEA', type: 'table', model: 'stockholm-glass-table', shape: 'round', name: '스톡홀름 2025 커피테이블',
+    size: [970, 970, 380], color: '#d4b17e', finish: 'STOCKHOLM 2025 · 참나무무늬목 · 강화유리',
+    url: 'https://www.ikea.com/kr/ko/p/stockholm-2025-coffee-table-oak-veneer-glass-00586553/',
+  },
   '005.414.23': {
     brand: 'IKEA', type: 'table', model: 'holmerud', name: '홀메루드 보조테이블', size: [805, 305, 520], color: '#d9ba94',
     finish: 'HOLMERUD · 참나무무늬 포일 · 오픈 선반',
     url: 'https://www.ikea.com/kr/ko/p/holmerud-side-table-oak-effect-00541423/',
+  },
+  P0000FLU000A: {
+    brand: '세레스홈', type: 'table', model: 'bene-console', shape: 'capsule', name: '베네 오크 슬림테이블 1400',
+    size: [1400, 340, 730], color: cereshomeOak, finish: '타원형 · 화이트 오크 천연 무늬목 · 자작나무',
+    pedestal: { diameter: 210, centers: [-450, 450], topThickness: 22 },
+    url: 'https://www.cereshome.co.kr/product/detail.html?product_no=3686&item_code=P0000FLU000A',
+    modelFile: '/models/CERESHOME-Bene-Oak-Slim-Table-1400.glb',
   },
   '803.542.76': {
     brand: 'IKEA', type: 'desk', model: 'micke', name: '미케 책상', size: [1050, 500, 750], color: '#edeee8',
@@ -103,6 +119,19 @@ export const products = {
   '192.407.88': {
     brand: 'IKEA', type: 'chair', model: 'poang', name: '포엥 암체어', size: [680, 830, 1000], color: '#c7bba5',
     finish: '자작나무 무늬목 · 크니사 라이트베이지', url: 'https://www.ikea.com/kr/ko/p/poaeng-armchair-birch-veneer-knisa-light-beige-s19240788/',
+  },
+  '106.243.33': {
+    brand: 'IKEA', type: 'chair', model: 'ekenaset', name: '에케네세트 암체어', size: [650, 740, 750],
+    color: '#d6cbbf', frameColor: '#b99a70', finish: 'EKENÄSET · 참나무무늬 자작나무 · 실란다 라이트베이지',
+    modelFile: '/models/IKEA-EKENASET-106.243.33.glb',
+    url: 'https://www.ikea.com/kr/ko/p/ekenaeset-armchair-oak-effect-kilanda-light-beige-10624333/',
+  },
+  P0000FKH000D: {
+    brand: '세레스홈', type: 'chair', model: 'esel-stool', shape: 'round', name: '에셀 오크 스툴의자',
+    size: [300, 300, 430], color: cereshomeOak, finish: '원형 좌판 · 화이트 오크 천연 무늬목 · E0 MDF',
+    pedestal: { diameter: 220, centers: [0], topThickness: 26 },
+    url: 'https://www.cereshome.co.kr/product/detail.html?product_no=3647&item_code=P0000FKH000D',
+    modelFile: '/models/CERESHOME-Esel-Oak-Stool.glb',
   },
   '004.119.97': {
     brand: 'IKEA', type: 'table', model: 'gladom', name: '글라돔 트레이 테이블', size: [450, 450, 530], color: '#454741',
@@ -125,10 +154,16 @@ export const products = {
     mount: 'surface', baseDiameter: 125, finish: 'Nessino · 오렌지 폴리카보네이트',
     url: 'https://www.artemide.com/en/subfamily/23264/nessino',
   },
+  LH65MAP: {
+    brand: 'Lexon', type: 'lamp', model: 'mina-l', name: '렉슨 미나 L', shape: 'round',
+    size: [140, 140, 170], mount: 'surface', baseDiameter: 88, color: '#dfe1e3',
+    finish: 'Mina L · 실버 알루미늄 · 유백색 ABS', url: 'https://lexon-design.com/kr/mina-l',
+    lights: [{ position: [0, 133 / 170, 0], color: 0xffdf9b, intensity: 1.3, reach: 1.2 }],
+  },
   ...tolomeoProducts,
   ...tizioProducts,
   '1640W10APP': {
-    brand: 'Artemide', type: 'lamp', model: 'ilio', name: '일리오 플로어 램프', size: [300, 300, 1750], color: '#ad3f35',
+    brand: 'Artemide', type: 'lamp', model: 'ilio', listed: false, name: '일리오 플로어 램프', size: [300, 300, 1750], color: '#ad3f35',
     mount: 'floor', finish: 'Ilio · 레드 · 상향 간접광', url: 'https://www.artemide.com/en/subfamily/1548185/ilio',
   },
   '1053010A': {
@@ -142,7 +177,7 @@ export const products = {
     // 제품 사진의 기본 자세를 기준으로 한 발광면 중심과 지름(mm), 독서등 기울기(°).
     heads: { upper: { x: -140, diameter: 220 }, reading: { x: 200, diameter: 100, height: 1015, tilt: -10 } },
   },
-  // 서재형 거실 프리셋. 실제 제품은 공식 치수를, '제안' 품목은 추천 크기를 기록합니다.
+  // 기존 배치에도 쓰이는 가구. 실제 제품은 공식 치수를, '제안' 품목은 추천 크기를 기록합니다.
   '604.927.83': {
     brand: 'IKEA', collection: 'library', type: 'shelf', model: 'billy', listed: false, bodyFinish: 'wood', books: true,
     name: '빌리 책장 · 오크무늬', size: [800, 280, 2020], color: '#b38b5f',
@@ -204,7 +239,7 @@ export const products = {
     name: '가죽 오토만', size: [560, 450, 420], color: '#4e3426', finish: '제안 품목 · 라운지 체어와 같은 가죽',
   },
   'library-reading-lamp': {
-    brand: '제안', collection: 'library', type: 'lamp', model: 'reading-arm', mount: 'floor', name: '브라스 리딩 플로어 램프',
+    brand: '제안', collection: 'library', type: 'lamp', model: 'reading-arm', listed: false, mount: 'floor', name: '브라스 리딩 플로어 램프',
     size: [540, 280, 1340], color: '#b08d57', baseOffsetX: -130,
     finish: '제안 품목 · 브라스 · 아래로 비추는 갓 · 2700K',
   },
@@ -218,9 +253,35 @@ export const products = {
     size: [500, 60, 650], color: '#2b2b2b', art: ['#efe8da', '#8b5330', '#cdbd9f', '#3d4a5c'],
     finish: '제안 품목 · 블랙 프레임 · 드로잉 프린트',
   },
+  W1276: {
+    brand: '클로드 모네', type: 'art', model: 'monet-w1276', mount: 'wall', canRestOnSurface: true, centerHeight: 1450,
+    name: '모네 〈건초더미, 눈 내린 아침〉', size: [1250, 50, 825], color: '#79513b',
+    finish: '1891 · 게티 미술관 소장 · 캔버스 프린트 · 월넛 프레임',
+    url: 'https://www.getty.edu/art/collection/object/103RK8', modelFile: '/models/Monet-W1276-Wheatstacks.glb',
+  },
   'library-olive': {
     brand: '제안', collection: 'library', type: 'plant', model: 'olive-tree', listed: false, name: '올리브나무 화분',
     size: [600, 600, 1700], color: '#6f7d4f', finish: '제안 품목 · 테라코타 화분 · 높이 1.7 m',
+  },
+  'tabletop-olive': {
+    brand: '제안', type: 'plant', model: 'tabletop-olive', shape: 'round', name: '올리브나무 · 소형 탁자용',
+    size: [320, 320, 450], mount: 'surface', baseDiameter: 124, color: '#758665',
+    finish: '탁자용 · 테라코타 화분',
+  },
+  'pilea-peperomioides': {
+    brand: '제안', type: 'plant', model: 'pilea-peperomioides', shape: 'round', name: '필레아 페페로미오이데스 · 소형 탁자용',
+    size: [260, 260, 300], mount: 'surface', baseDiameter: 118, color: '#54813d',
+    finish: '탁자용 · 아이보리 화분',
+  },
+  'ficus-elastica': {
+    brand: '제안', type: 'plant', model: 'ficus-elastica', shape: 'round', name: '인도고무나무 · 대형',
+    size: [650, 650, 1550], mount: 'floor', baseDiameter: 285, color: '#36553b',
+    finish: '바닥용 · 차콜 화분',
+  },
+  aglaonema: {
+    brand: '제안', type: 'plant', model: 'aglaonema', shape: 'round', name: '아글라오네마 · 탁자용',
+    size: [380, 380, 360], mount: 'surface', baseDiameter: 145, color: '#66825b',
+    finish: '탁자용 · 웜그레이 화분',
   },
   'library-rug': {
     brand: '제안', collection: 'library', type: 'rug', model: 'wool', listed: false, name: '울 러그 200 × 300',
@@ -277,11 +338,19 @@ export const products = {
 
 export const listedProductEntries = Object.entries(products).filter(([, product]) => product.listed !== false);
 
-export function productOf({ productId, type, standOn }) {
+export function productOf({ productId, type, standOn, frameMount }) {
   const product = products[productId];
   if (!product || product.type !== type) return undefined;
   // 받침대 설정이 생기기 전에 저장한 린톤은 본체 치수와 선반 배치를 유지한다.
-  return product.withoutStand && standOn !== true ? product.withoutStand : product;
+  if (product.withoutStand && standOn !== true) return product.withoutStand;
+  if (product.canRestOnSurface && frameMount === 'surface') return { ...product, mount: 'surface' };
+  return product;
+}
+
+export function furnitureModelKey(item, product) {
+  if (!product) return item.type;
+  if (product.model === 'holmerud' && item.shelfSet === 'keepsakes') return item.productId + '/keepsakes';
+  return product.cover ? product.catalogId : item.productId;
 }
 
 export function furnishingColor(item) {

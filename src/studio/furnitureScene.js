@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rooms } from '../floorPlan84b.js';
 import { mountingOf, pointInBoundary } from './layout.js';
-import { furnishingColor, productOf, roundRugId } from './productCatalog.js';
+import { furnitureModelKey, furnishingColor, productOf, roundRugId } from './productCatalog.js';
 import { makeFurnitureModels } from './furnitureModels.js';
 import { setSpeakerOptions } from './wharfedaleModels.js';
 import { attachLampLights, setSuspensionLength } from './lampModels.js';
 
-export function makeFurniture(renderer) {
+export function makeFurniture(renderer, onTextureLoad) {
   // Leave room for interior lighting and PBR materials in the fragment shader.
   const lightCapacity = Math.max(4, Math.floor((renderer.capabilities.maxFragmentUniforms - 160) / 16));
   const group = new THREE.Group(), instances = new Map();
-  const models = makeFurnitureModels();
+  const models = makeFurnitureModels(onTextureLoad);
   const powered = [];
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, .09);
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -80,7 +80,7 @@ export function makeFurniture(renderer) {
       }
       powered.length = 0;
       for (const item of items) {
-        const product = productOf(item), key = product ? item.productId : item.type;
+        const product = productOf(item), key = furnitureModelKey(item, product);
         const aspect = item.type === 'laundry' ? item.width / item.height : 1;
         let instance = instances.get(item.id);
         if (!instance || instance.key !== key || instance.aspect !== aspect) {
@@ -96,6 +96,7 @@ export function makeFurniture(renderer) {
           group.add(root);
         }
         const { root } = instance;
+        if (product?.cover) models.updateSofaCover(root, product.cover);
         if (product?.model === roundRugId) models.updateRugTone(root, item);
         if (product?.columns) models.updateDoorColors(root, item);
         if (product?.removableGrille) setSpeakerOptions(root, item, product);

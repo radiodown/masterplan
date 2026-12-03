@@ -11,9 +11,9 @@
 .fridge-swatches button[aria-pressed="true"] { outline: 1.5px solid var(--ink); outline-offset: 2px; }
 .fridge-custom-color { position: relative; display: flex; align-items: center; gap: 7px; width: fit-content; margin-top: 11px; padding: 4px 1px; font-size: .75rem; font-weight: 650; color: var(--green); cursor: pointer; }
 .fridge-custom-color input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.fridge-custom-color:focus-within { outline: 2px solid #49856a; outline-offset: 2px; }
-.fridge-inspect, .fridge-export { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; border: 0; border-radius: 6px; font-size: .78rem; font-weight: 670; background: var(--green); color: white; }
-.fridge-inspect:hover, .fridge-export:hover:enabled { background: #234b39; }
+.fridge-custom-color:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fridge-inspect, .fridge-export { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 12px; border: 0; border-radius: 6px; font-size: .78rem; font-weight: 670; background: var(--green); color: var(--on-green); }
+.fridge-inspect:hover, .fridge-export:hover:enabled { background: var(--green-hover); }
 
 .fridge-page { max-width: 1260px; margin: auto; padding: clamp(16px, 4vw, 62px) clamp(12px, 3vw, 42px); }
 .fridge-dialog { width: min(1120px, 96vw); max-width: 96vw; max-height: 94dvh; margin: auto; padding: 0; border: 0; background: var(--paper); color: var(--ink); border-radius: 13px; overflow: auto; }
@@ -24,16 +24,18 @@
 .fridge-showroom-header p { font-size: .73rem; font-weight: 680; letter-spacing: .07em; color: var(--muted); }
 .fridge-showroom-header p span { margin-inline: .35em; color: #a3a99e; }
 .fridge-showroom-header h1 { margin-top: 4px; font-size: clamp(1.5rem, 3vw, 2.45rem); line-height: 1.2; letter-spacing: -.06em; }
-.fridge-showroom-header > button, .fridge-showroom-header > a { display: inline-flex; align-items: center; gap: 6px; padding: 8px; border: 0; background: transparent; color: var(--muted); font-size: .79rem; }
-.fridge-showroom-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(242px, 29%); overflow: hidden; border: 1px solid #d7dacf; border-radius: 12px; background: var(--paper); }
+.fridge-showroom-header > button, .fridge-header-actions a { display: inline-flex; align-items: center; gap: 6px; padding: 8px; border: 0; background: transparent; color: var(--muted); font-size: .79rem; }
+.fridge-header-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.fridge-showroom-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(242px, 29%); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
 .fridge-dialog .fridge-showroom-body { border-width: 1px 0 0; border-radius: 0; }
-.fridge-stage { position: relative; min-width: 0; min-height: clamp(410px, 67vh, 700px); background: #e8e6e1; isolation: isolate; }
+.fridge-stage { position: relative; min-width: 0; min-height: clamp(410px, 67vh, 700px); background: light-dark(#e8e6e1, #202924); isolation: isolate; }
 .fridge-viewport { position: absolute; inset: 0; }
 .fridge-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .fridge-viewport canvas:active { cursor: grabbing; }
-.fridge-view-tools { position: absolute; inset: auto 15px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #47514a; font-size: .71rem; pointer-events: none; }
+.fridge-view-tools { position: absolute; inset: auto 15px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); font-size: .71rem; pointer-events: none; }
+.fridge-view-tools > span { padding: 4px 6px; border-radius: 4px; background: var(--control); }
 .fridge-view-tools > div { display: flex; align-items: center; gap: 4px; }
-.fridge-view-tools button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #c5c9bf; border-radius: 5px; background: #fafbf6eb; padding: 6px 8px; color: #37473b; font-size: inherit; pointer-events: auto; }
+.fridge-view-tools button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--control); padding: 6px 8px; color: var(--ink); font-size: inherit; pointer-events: auto; }
 .fridge-flat-preview { display: grid; justify-items: center; align-content: center; gap: 20px; height: 100%; font-size: .77rem; color: var(--muted); }
 .fridge-flat-preview > div { display: flex; gap: 2px; width: min(66%, 310px, 39vh); aspect-ratio: 1805 / 1853; }
 .fridge-flat-preview i { flex: 1; border: 1px solid #4c5050; }
@@ -49,7 +51,7 @@
 .fridge-specs p { display: grid; gap: 3px; margin-top: 14px; color: var(--muted); font-size: .68rem; }
 .fridge-specs p strong { color: var(--ink); font-size: .84rem; font-variant-numeric: tabular-nums; }
 .fridge-export { margin-top: auto; min-height: 37px; }
-.fridge-options [role="alert"] { color: #8c3e2a; margin-top: 4px; font-size: .76rem; }
+.fridge-options [role="alert"] { color: var(--error); margin-top: 4px; font-size: .76rem; }
 @media (max-width: 700px) {
   .fridge-showroom-body { grid-template-columns: 1fr; }
   .fridge-stage { min-height: clamp(310px, 50svh, 490px); }
