@@ -176,6 +176,7 @@ function metricUV(geometry) {
 
 export function furnitureParts() {
   const batches = new Map();
+  const meshes = [];
   function put(material, source, x, y, z, pitch = 0, yaw = 0) {
     const geometry = source.index ? source.toNonIndexed() : source;
     if (!source.attributes.uv || material.map?.wrapS === THREE.RepeatWrapping) metricUV(geometry);
@@ -185,6 +186,8 @@ export function furnitureParts() {
   }
   return {
     put,
+    // Complete meshes retain shared vertices, e.g. the thousands of bent yarns in a deep-pile rug.
+    addMesh(mesh) { meshes.push(mesh); },
     box(material, x, y, z, width, height, depth, radius = .002) {
       put(material, new RoundedBoxGeometry(width, height, depth, radius > .01 ? 2 : 1, radius), x, y, z);
     },
@@ -204,15 +207,15 @@ export function furnitureParts() {
     finish(referenceBounds) {
       const group = new THREE.Group();
       for (const [material, pieces] of batches) {
-        const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
-        mesh.castShadow = !material.transparent;
-        mesh.receiveShadow = true;
-        group.add(mesh);
+        group.add(new THREE.Mesh(mergeGeometries(pieces), material));
       }
+      for (const mesh of meshes) group.add(mesh);
       // 기울어진 등받이와 다리까지 포함한 외곽을 편집기의 중심과 단위 치수에 맞춘다.
       const bounds = referenceBounds ?? new THREE.Box3().setFromObject(group, true);
       const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3());
       for (const mesh of group.children) {
+        mesh.castShadow = !mesh.material.transparent;
+        mesh.receiveShadow = true;
         mesh.geometry.translate(-center.x, -bounds.min.y, -center.z).scale(1 / size.x, 1 / size.y, 1 / size.z);
         mesh.geometry.computeBoundingBox();
         mesh.geometry.computeBoundingSphere();

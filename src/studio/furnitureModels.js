@@ -3,12 +3,14 @@ import { cushion, deskTop, duvet, furnitureParts, loft, mediaTop, piping, turned
 import { chair } from './chairModels.js';
 import { lamp } from './lampModels.js';
 import { holmerud } from './holmerudModel.js';
-import { denton85, setSpeakerGrille } from './dentonModel.js';
+import { denton85, linton85, setSpeakerOptions } from './wharfedaleModels.js';
+import { leakStereo130 } from './leakStereo130Model.js';
+import { roundRug } from './roundRugModel.js';
 import { bespokeDishwasher, fitOnebodyDoors, jetBot, kitchenFit, onebody } from './applianceModels.js';
 import { bespokeFridgeSet, makeDoorMaterials, setDoorColors } from './bespokeFridgeModel.js';
 import { fridgeSetId } from './bespokeColumns.js';
 import { makeFurnitureMaterials } from './furnitureMaterials.js';
-import { furnishingColor, productOf, products } from './productCatalog.js';
+import { furnishingColor, productOf, products, roundRugId, rugToneOf } from './productCatalog.js';
 
 function shade(color, value) {
   return new THREE.Color(color).multiplyScalar(value).getHex();
@@ -389,7 +391,8 @@ function drawers(part, { w, d, h, color, get }) {
 
 const builders = { sofa, bed, table, desk, closet, console: consoleUnit, chair, shelf, drawers, lamp, speaker, rug, art, plant };
 const productDesigns = {
-  stenared, holmerud, 'denton-85': denton85,
+  [roundRugId]: roundRug,
+  stenared, holmerud, 'denton-85': denton85, 'linton-85': linton85, 'leak-stereo-130': leakStereo130,
   'bespoke-kitchen-fit': kitchenFit, 'bespoke-onebody': onebody, 'bespoke-steam': jetBot,
   'bespoke-dishwasher': bespokeDishwasher, [fridgeSetId]: bespokeFridgeSet,
 };
@@ -402,6 +405,15 @@ export function makeFurnitureModels() {
   let materials;
   const templates = new Map();
   const doorsByInstance = new Map();
+  function updateRugTone(root, item) {
+    const { color } = rugToneOf(item);
+    if (root.userData.rugColor === color) return;
+    for (const mesh of root.children) {
+      const finish = mesh.material.name;
+      if (finish === 'rugPile' || finish === 'rugYarn') mesh.material = materials.get(color, finish);
+    }
+    root.userData.rugColor = color;
+  }
   function release(root) {
     const doors = doorsByInstance.get(root);
     if (!doors) return;
@@ -418,13 +430,14 @@ export function makeFurnitureModels() {
         materials ??= makeFurnitureMaterials();
         const [w, d, h] = (product?.size ?? referenceSizes.get(item.type)).map(value => value / 1000);
         const part = furnitureParts();
-        const model = build(part, { w, d, h, color: furnishingColor(item), model: product?.model,
-          bodyFinish: product?.bodyFinish, frame: product?.frameColor, withBooks: product?.books, cabinet: product?.cabinet, palette: product?.art,
+        const model = build(part, { w, d, h, color: furnishingColor(item), model: product?.model, product,
+          bodyFinish: product?.bodyFinish, frame: product?.frameColor, withBooks: product?.books, cabinet: product?.cabinet, stand: product?.stand, palette: product?.art,
           get: materials.get, label: materials.label });
         templates.set(key, model ?? part.finish());
       }
       const root = templates.get(key).clone();
-      if (product?.removableGrille) setSpeakerGrille(root, item);
+      if (build === roundRug) updateRugTone(root, item);
+      if (product?.removableGrille) setSpeakerOptions(root, item, product);
       if (build === onebody) fitOnebodyDoors(root, item, product.size);
       if (build === bespokeFridgeSet) {
         const doors = makeDoorMaterials(root);
@@ -437,7 +450,7 @@ export function makeFurnitureModels() {
       const doors = doorsByInstance.get(root);
       if (doors) setDoorColors(doors, item);
     },
-    release,
+    release, updateRugTone,
     setLightOn(root, on) {
       for (const mesh of root.children) {
         if (mesh.isMesh) mesh.material = materials.powered(mesh.material, on);

@@ -419,8 +419,7 @@ export function makeBuilding(model, {
   const diffuser = new THREE.MeshBasicMaterial({ color: lighting84b.colors.diffuser, toneMapped: false });
   const downlight = new THREE.CylinderGeometry(.084, .084, .013, 32);
   geometries.push(downlight);
-  for (const [x, z, width, depth] of [[5.78, 12.80, .68, .44], [6.57, 12.80, .68, .44],
-    [1.93, 12.10, .55, .55], [6.53, 4.74, .55, .55], [5.96, 1.70, .55, .55], [2.96, 5.65, .32, .32]]) {
+  for (const [, x, z, width, depth] of lighting84b.ceilingPanels) {
     for (const [surface, inset, drop] of [[lampFrame, 0, .028], [diffuser, .025, .033]]) {
       const panel = new THREE.Mesh(boxGeometry, surface);
       panel.scale.set(width - inset, drop, depth - inset);
@@ -428,7 +427,7 @@ export function makeBuilding(model, {
       ceiling.add(panel);
     }
   }
-  for (const [x, z] of [[4.47, 4.5], [4.47, 6.6], [4.47, 8.15], ...lighting84b.kitchenDownlights]) {
+  for (const [x, z] of [...lighting84b.corridorDownlights, ...lighting84b.kitchenDownlights]) {
     const spot = new THREE.Mesh(downlight, diffuser);
     spot.position.set(x, interiorCeilingHeight - .009, z);
     ceiling.add(spot);

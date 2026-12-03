@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { facadeOpenings, interiorCeilingHeight, powderVanity } from './floorPlan84b.js';
+import { facadeOpenings, interiorCeilingHeight, powderVanity, storageLayouts } from './floorPlan84b.js';
 import lighting84b from './interiorLighting84b.json' with { type: 'json' };
 
-const { colors, kitchenDownlights } = lighting84b;
+const { colors, ceilingPanels, corridorDownlights, kitchenDownlights } = lighting84b;
+
+const inOpenPlan = id => id === 'living' || id === 'kitchen';
 
 function indoorDaylight(scene) {
   const outside = document.createElement('canvas');
@@ -17,12 +19,15 @@ function indoorDaylight(scene) {
   horizon.colorSpace = THREE.SRGBColorSpace;
   horizon.mapping = THREE.EquirectangularReflectionMapping;
   const backdrop = scene.background;
+  const dayBackdrop = backdrop?.isColor ? backdrop.clone() : null;
+  const nightBackdrop = new THREE.Color('#121620');
+  const windowIntensity = 2.5;
   const ids = ['bedroom-3', 'bedroom-2', 'utility', 'kitchen', 'living', 'living', 'balcony'];
   const apertures = facadeOpenings.filter(([, , , kind]) => kind !== 'louver').map(([rect, sill, upper], i) => {
     const [left, back, right, front] = rect;
     const alongX = right - left > front - back;
     const height = Math.min(upper, interiorCeilingHeight) - sill;
-    const light = new THREE.RectAreaLight(colors.daylight, 2.5, alongX ? right - left : front - back, height);
+    const light = new THREE.RectAreaLight(colors.daylight, windowIntensity, alongX ? right - left : front - back, height);
     const x = alongX ? (left + right) / 2 : left, z = alongX ? back : (back + front) / 2;
     light.position.set(x, sill + height / 2, z);
     light.lookAt(x - (alongX ? 0 : 1), light.position.y, z - (alongX ? 1 : 0));
@@ -38,8 +43,21 @@ function indoorDaylight(scene) {
     scene.add(light);
     return light;
   }
-  const livingLight = ceilingPanel(1.45, .44, 6.175, 12.8);
-  const kitchenLights = kitchenDownlights.map(([x, z]) => ceilingPanel(.15, .15, x, z, 32));
+  function ceilingFixture(room, x, z, width, depth, intensity) {
+    const panel = ceilingPanel(width, depth, x, z, intensity);
+    // 절개 보기에서는 여러 방의 등기구를 동시에 그리므로 면광원 대신 점광원으로 비춘다.
+    const cutawayLight = new THREE.PointLight(colors.ceiling, intensity * width * depth * 2, 4.5);
+    cutawayLight.position.copy(panel.position);
+    cutawayLight.visible = false;
+    scene.add(cutawayLight);
+    return { room, panel, cutawayLight };
+  }
+  const ceilingLights = [
+    ...ceilingPanels.map(panel => ceilingFixture(...panel)),
+    ...kitchenDownlights.map(([x, z]) => ceilingFixture('kitchen', x, z, .15, .15, 55)),
+    ...corridorDownlights.map(([x, z]) => ceilingFixture('corridor', x, z, .15, .15, 50)),
+    ...storageLayouts.map(({ id, center: [x, z] }) => ceilingFixture(id, x, z, .12, .12, 95)),
+  ];
   const roomLight = ceilingPanel(.55, .55, 0, 0);
   const vanityLights = new THREE.Group();
   const strip = powderVanity.mirrorLight;
@@ -51,26 +69,32 @@ function indoorDaylight(scene) {
   }
   vanityLights.visible = false;
   scene.add(vanityLights);
-  let current;
+  let current = null;
   function setRoom(room) {
     if (current === room) return;
     current = room;
     scene.background = room ? horizon : backdrop;
-    const openPlan = room?.id === 'living' || room?.id === 'kitchen';
+    const openPlan = inOpenPlan(room?.id);
     for (const aperture of apertures) {
-      aperture.light.visible = aperture.room === room?.id || (openPlan && ['living', 'kitchen'].includes(aperture.room));
+      aperture.light.visible = aperture.room === room?.id || (openPlan && inOpenPlan(aperture.room));
     }
-    livingLight.visible = openPlan;
-    for (const light of kitchenLights) light.visible = openPlan;
-    vanityLights.visible = room?.id === 'powder';
-    roomLight.visible = Boolean(room && !openPlan && room.surface !== 'bath');
+    for (const ceiling of ceilingLights) {
+      ceiling.panel.visible = ceiling.room === room?.id || (openPlan && inOpenPlan(ceiling.room));
+      ceiling.cutawayLight.visible = !room;
+    }
+    vanityLights.visible = !room || room.id === 'powder';
+    roomLight.visible = Boolean(room && room.surface !== 'bath' && !ceilingLights.some(ceiling => ceiling.room === room.id));
     if (roomLight.visible) {
       const bounds = new THREE.Box2().setFromPoints(room.boundary.map(([x, z]) => new THREE.Vector2(x, z)));
       const center = bounds.getCenter(new THREE.Vector2());
       roomLight.position.set(center.x, interiorCeilingHeight - .045, center.y);
     }
   }
-  return { setRoom, dispose() { horizon.dispose(); } };
+  return { setRoom, setDaylightBrightness(brightness) {
+    scene.backgroundIntensity = Math.max(.004, brightness);
+    if (dayBackdrop) backdrop.lerpColors(nightBackdrop, dayBackdrop, Math.min(brightness, 1));
+    for (const { light } of apertures) light.intensity = windowIntensity * brightness;
+  }, dispose() { horizon.dispose(); } };
 }
 
 export function lightInterior(scene, renderer, { walkthrough = false } = {}) {
@@ -87,11 +111,14 @@ export function lightInterior(scene, renderer, { walkthrough = false } = {}) {
   studio.dispose();
   generator.dispose();
   scene.environment = reflections.texture;
-  scene.environmentIntensity = .24;
+  const reflectionIntensity = .24;
+  scene.environmentIntensity = reflectionIntensity;
 
   // 밝은 천장과 강마루에서 돌아오는 빛을 구분해 그늘진 수직면에도 실내의 온기를 남긴다.
-  const sky = new THREE.HemisphereLight(colors.skyBounce, colors.floorBounce, 1.24);
-  const sun = new THREE.DirectionalLight(colors.sunlight, 2.30);
+  const skyIntensity = 1.24;
+  const sunIntensity = 2.30;
+  const sky = new THREE.HemisphereLight(colors.skyBounce, colors.floorBounce, skyIntensity);
+  const sun = new THREE.DirectionalLight(colors.sunlight, sunIntensity);
   sun.position.set(15, 11.5, 22);
   sun.target.position.set(4.7, .4, 7.6);
   sun.castShadow = true;
@@ -111,9 +138,18 @@ export function lightInterior(scene, renderer, { walkthrough = false } = {}) {
   scene.add(ground);
   const indoors = walkthrough ? indoorDaylight(scene) : undefined;
 
+  function setDaylightBrightness(brightness) {
+    const daylight = Math.min(brightness, 1);
+    sun.intensity = sunIntensity * brightness;
+    // 약한 간접광을 남겨 야간에도 조명 주변의 형태와 질감을 읽을 수 있다.
+    sky.intensity = THREE.MathUtils.lerp(.025, skyIntensity, daylight);
+    scene.environmentIntensity = THREE.MathUtils.lerp(.04, reflectionIntensity, daylight);
+    indoors.setDaylightBrightness(brightness);
+  }
+
   function updateShadows() { renderer.shadowMap.needsUpdate = true; }
   updateShadows();
-  return { updateShadows, setRoom: indoors?.setRoom, setPlanView(plan) {
+  return { updateShadows, setRoom: indoors?.setRoom, setDaylightBrightness: indoors && setDaylightBrightness, setPlanView(plan) {
     ground.visible = !plan;
     sun.shadow.intensity = plan ? .20 : 1;
   }, dispose() {

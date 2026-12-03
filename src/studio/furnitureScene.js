@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { rooms } from '../floorPlan84b.js';
 import { mountingOf, pointInBoundary } from './layout.js';
-import { furnishingColor, productOf } from './productCatalog.js';
+import { furnishingColor, productOf, roundRugId } from './productCatalog.js';
 import { makeFurnitureModels } from './furnitureModels.js';
-import { setSpeakerGrille } from './dentonModel.js';
+import { setSpeakerOptions } from './wharfedaleModels.js';
 import { attachLampLights, setSuspensionLength } from './lampModels.js';
 
 export function makeFurniture(renderer) {
@@ -96,8 +96,9 @@ export function makeFurniture(renderer) {
           group.add(root);
         }
         const { root } = instance;
+        if (product?.model === roundRugId) models.updateRugTone(root, item);
         if (product?.columns) models.updateDoorColors(root, item);
-        if (product?.removableGrille) setSpeakerGrille(root, item);
+        if (product?.removableGrille) setSpeakerOptions(root, item, product);
         const x = item.x / 1000, z = item.z / 1000;
         const mount = mountingOf(item, items);
         instance.height = mount.height / 1000;

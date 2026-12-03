@@ -6,10 +6,10 @@ import {
 } from 'lucide-react';
 import { architecturalDrawing, dishwasherBayPose, interiorCeilingHeight, measureRoom, roomName, rooms } from '../floorPlan84b.js';
 import { PlanCanvas } from './PlanCanvas.jsx';
-import { FurnitureAddPanel, FurnitureIcon, PlacedFurnitureList, WasherColorSelect } from './FurniturePanel.jsx';
-import { addFurniture, fridgeBayPose, fridgeBaySize, itemRange, limits, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary } from './layout.js';
+import { FurnitureAddPanel, FurnitureIcon, LampSizeSelect, PlacedFurnitureList, RugToneSelect, WasherColorSelect } from './FurniturePanel.jsx';
+import { addFurniture, fridgeBayPose, fridgeBaySize, itemRange, lampSizePatch, limits, mountingOf, patchFurniture, pendantDrop, placementWarnings, pointInBoundary, speakerStandPatch } from './layout.js';
 import { activeSpace, createSpace, editSpace, loadWorkspaces, nameLimit, redoSpace, removeSpace, renameSpace, saveWorkspaces, stepSpace, switchSpace, templates, undoSpace } from './workspaces.js';
-import { furnishingColor, furnishingTypes, listedProductEntries, modelPatch, onebodyColorOptions, productDimensions, productOf, products } from './productCatalog.js';
+import { furnishingColor, furnishingTypes, listedProductEntries, modelPatch, onebodyColorOptions, productDimensions, productOf, products, roundRugId, rugToneOf } from './productCatalog.js';
 import { doorColor, fridgeColumns, fridgeSetId } from './bespokeColumns.js';
 import FridgePanels from './FridgePanels.jsx';
 import RoomPalette from './RoomPalette.jsx';
@@ -73,25 +73,27 @@ function Inspector({ item, items, commit, duplicate, remove }) {
 
   const warnings = placementWarnings(item, items);
   const product = productOf(item);
+  const isRoundRug = product?.model === roundRugId;
   const support = product?.mount === 'surface' ? mountingOf(item, items).support : undefined;
   const candidates = listedProductEntries.filter(([, candidate]) => candidate.type === item.type);
   const isOnebody = product?.model === 'bespoke-onebody';
-  const catalogId = isOnebody ? onebodyColorOptions[0].id : item.productId;
+  const catalogId = isOnebody ? onebodyColorOptions[0].id : product?.catalogId ?? item.productId;
+  const productDetail = isRoundRug ? rugToneOf(item).label : product?.columns ? 'BESPOKE 키친핏' : item.productId;
   const currentIsListed = candidates.some(([id]) => id === catalogId);
   const customDimensions = product && ['width', 'depth', 'height'].some((key, index) => item[key] !== product.size[index]);
   const bayExcess = item.type === 'fridge' && [item.width, item.depth, item.height].map((size, index) => Math.max(0, size - fridgeBaySize[index]));
-  const fields = [
-    ['가로', 'width', 'mm'], ['깊이', 'depth', 'mm'], ['높이', 'height', 'mm'],
-    ['좌우 X', 'x', 'mm'], ['상하 Z', 'z', 'mm'], ['회전', 'rotation', '°'],
-  ];
+  const dimensions = isRoundRug ? [['지름', 'width'], ['두께', 'height']] : [['가로', 'width'], ['깊이', 'depth'], ['높이', 'height']];
+  const positionFields = [['좌우 X', 'x', 'mm'], ['상하 Z', 'z', 'mm'], ['회전', 'rotation', '°']];
+  const rotate = (degrees) => commit({ rotation: (item.rotation + degrees + 360) % 360 });
+
   return <>
     <div className="studio-selected">
-      <FurnitureIcon type={item.type} color={furnishingColor(item)} size={21} />
-      <div><strong>{item.name}</strong><span>{product ? `${product.brand} · ${product.columns ? 'BESPOKE 키친핏' : item.productId}` : furnishingTypes[item.type].name}</span></div>
+      <FurnitureIcon type={item.type} shape={product?.shape} color={furnishingColor(item)} size={21} />
+      <div><strong>{item.name}</strong><span>{product ? `${product.brand} · ${productDetail}` : furnishingTypes[item.type].name}</span></div>
     </div>
     {product && <div className="studio-product-spec">
       <span>{product.finish}</span>
-      <div><strong>{sizeLabel(product.size)}</strong><a href={product.url} target="_blank" rel="noopener">{product.columns ? '삼성 설치 가이드' : '공식 제품 정보'} <ArrowUpRight size={13} aria-hidden="true" /></a></div>
+      <div><strong>{isRoundRug ? `Ø${mm(product.size[0])} × ${product.size[2]} mm` : sizeLabel(product.size)}</strong>{product.url && <a href={product.url} target="_blank" rel="noopener">{product.columns ? '삼성 설치 가이드' : '공식 제품 정보'} <ArrowUpRight size={13} aria-hidden="true" /></a>}</div>
     </div>}
     <div className="studio-properties">
       {product?.columns && <>
@@ -102,22 +104,33 @@ function Inspector({ item, items, commit, duplicate, remove }) {
       {candidates.length > (currentIsListed ? 1 : 0) && <label className="studio-field">
         <span>제품 바꾸기</span>
         <select value={currentIsListed ? catalogId : ''} onChange={(event) => commit({
+          ...(product?.stand && { standOn: undefined }),
           ...modelPatch(event.target.value), ...(item.type === 'lamp' && { drop: undefined }),
           ...(product?.columns && { panelColors: undefined }),
           ...(product?.removableGrille && { grilleOn: undefined }),
         })}>
           {!currentIsListed && <option value="" disabled>제품 선택</option>}
-          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.catalogName ?? candidate.name} · {candidate.columns ? candidate.finish : id}</option>)}
+          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.catalogName ?? candidate.name} · {id === roundRugId ? `Ø${mm(candidate.size[0])} mm` : candidate.columns ? candidate.finish : id}</option>)}
         </select>
       </label>}
       {isOnebody && <WasherColorSelect value={item.productId} onChange={productId => commit({
         productId,
         name: item.name === product.name ? products[productId].name : item.name,
       })} />}
+      {product?.sizeFamily && <LampSizeSelect family={product.sizeFamily} value={item.productId}
+        onChange={productId => commit(lampSizePatch(item, productId))} />}
+      {isRoundRug && <RugToneSelect label="배치한 러그 색상" value={rugToneOf(item).id} onChange={rugTone => commit({ rugTone })} />}
       <InspectorField label="이름" value={item.name} onCommit={(name) => commit({ name })} />
       {product?.removableGrille && <label className="studio-field">
         <span>전면 그릴</span>
         <select value={item.grilleOn === false ? 'off' : 'on'} onChange={event => commit({ grilleOn: event.target.value === 'on' })}>
+          <option value="on">장착</option>
+          <option value="off">분리</option>
+        </select>
+      </label>}
+      {product?.stand && <label className="studio-field">
+        <span>전용 받침대</span>
+        <select value={item.standOn === true ? 'on' : 'off'} onChange={event => commit(speakerStandPatch(item, items, event.target.value === 'on'))}>
           <option value="on">장착</option>
           <option value="off">분리</option>
         </select>
@@ -133,18 +146,25 @@ function Inspector({ item, items, commit, duplicate, remove }) {
           range={[item.height, Math.max(item.height, product.maxDrop)]} onCommit={drop => commit({ drop })} />}
       </div>}
       <div className="studio-property-group"><div className="studio-property-title"><h3>크기</h3>
-        {customDimensions && <button type="button" onClick={() => commit(productDimensions(product.size))}>공식 치수 적용</button>}
+        {customDimensions && <button type="button" onClick={() => commit(productDimensions(product.size))}>{isRoundRug ? '기본 치수 적용' : '공식 치수 적용'}</button>}
       </div><div className="studio-fields">
-        {fields.slice(0, 3).map(([label, key, unit]) => <InspectorField key={key} label={label} value={item[key]}
-          onCommit={(value) => commit({ [key]: value })} range={itemRange(item.type, key)} unit={unit} />)}
+        {dimensions.map(([label, key]) => <InspectorField key={key} label={label} value={item[key]}
+          onCommit={(value) => commit({ [key]: value })} range={itemRange(item.type, key)} unit="mm" />)}
       </div></div>
-      <div className="studio-property-group"><h3>중심 위치 · 방향</h3><div className="studio-fields">
-        {fields.slice(3).map(([label, key, unit]) => <InspectorField key={key} label={label} value={item[key]}
-          onCommit={(value) => commit({ [key]: value })} range={limits[key]} unit={unit} />)}
-      </div></div>
+      <div className="studio-property-group">
+        <h3>중심 위치 · 방향</h3>
+        <div className="studio-fields">
+          {positionFields.map(([label, key, unit]) => <InspectorField key={key} label={label} value={item[key]}
+            onCommit={(value) => commit({ [key]: value })} range={limits[key]} unit={unit} />)}
+        </div>
+        <div className="studio-item-actions studio-rotation-actions" role="group" aria-label="가구 회전">
+          <button type="button" aria-label="반시계 방향으로 1도 회전" onClick={() => rotate(-1)}><RotateCcw size={16} aria-hidden="true" /> −1°</button>
+          <button type="button" aria-label="시계 방향으로 1도 회전" onClick={() => rotate(1)}><RotateCw size={16} aria-hidden="true" /> +1°</button>
+          <button type="button" onClick={() => rotate(90)}><RotateCw size={16} aria-hidden="true" /> 90° 회전</button>
+        </div>
+      </div>
     </div>
     <div className="studio-item-actions" role="group" aria-label="가구 편집 도구">
-      <button type="button" onClick={() => commit({ rotation: (item.rotation + 90) % 360 })}><RotateCw size={16} aria-hidden="true" /> 90° 회전</button>
       <button type="button" onClick={duplicate}><Copy size={16} aria-hidden="true" /> 복제</button>
       <IconButton label="가구 삭제" icon={Trash2} className="studio-delete" onClick={remove}
         title="가구 삭제 (Backspace / Delete)" aria-keyshortcuts="Backspace Delete" />
@@ -245,20 +265,25 @@ function SpaceBar({ book, setBook, onCreated }) {
   </nav>;
 }
 
-function WalkControls({ height, setHeight, fov, setFov, scene, ready }) {
-  return <div className="studio-walk-settings" inert={!ready}>
-    <label>눈높이 <span aria-hidden="true">{height} cm</span><input type="range" min="90" max="200" step="1" value={height} aria-valuetext={`${height} cm`}
-      onChange={(event) => setHeight(Number(event.target.value))} /></label>
-    <label>시야각 <span aria-hidden="true">{fov}°</span><input type="range" min="45" max="95" step="1" value={fov} aria-valuetext={`${fov}°`}
-      onChange={(event) => setFov(Number(event.target.value))} /></label>
-    <div className="studio-movement" role="group" aria-label="1인칭 이동">
+function ViewControls({ mode, height, setHeight, fov, setFov, daylightBrightness, setDaylightBrightness, scene, walkReady }) {
+  const walking = mode === 'walk';
+  return <div className="studio-view-settings" inert={walking && !walkReady}>
+    {walking && <>
+      <label>눈높이 <span aria-hidden="true">{height} cm</span><input type="range" min="90" max="200" step="1" value={height} aria-valuetext={`${height} cm`}
+        onChange={(event) => setHeight(Number(event.target.value))} /></label>
+      <label>시야각 <span aria-hidden="true">{fov}°</span><input type="range" min="45" max="95" step="1" value={fov} aria-valuetext={`${fov}°`}
+        onChange={(event) => setFov(Number(event.target.value))} /></label>
+    </>}
+    <label>외부 밝기 <span aria-hidden="true">{daylightBrightness}%</span><input type="range" min="0" max="150" step="1" value={daylightBrightness}
+      aria-valuetext={`${daylightBrightness}%`} onChange={(event) => setDaylightBrightness(Number(event.target.value))} /></label>
+    {walking && <div className="studio-movement" role="group" aria-label="1인칭 이동">
       <IconButton label="왼쪽 보기" icon={RotateCcw} onClick={() => scene.current?.turn(-Math.PI / 12)} />
       <IconButton label="왼쪽으로 이동" icon={ArrowLeft} onClick={() => scene.current?.step(-1, 0)} />
       <IconButton label="앞으로 이동" icon={ArrowUp} onClick={() => scene.current?.step(0, 1)} />
       <IconButton label="뒤로 이동" icon={ArrowDown} onClick={() => scene.current?.step(0, -1)} />
       <IconButton label="오른쪽으로 이동" icon={ArrowRight} onClick={() => scene.current?.step(1, 0)} />
       <IconButton label="오른쪽 보기" icon={RotateCw} onClick={() => scene.current?.turn(Math.PI / 12)} />
-    </div>
+    </div>}
   </div>;
 }
 
@@ -281,6 +306,7 @@ function App() {
   const [pan, setPan] = useState({ x: 0, z: 0 });
   const [height, setHeight] = useState(160);
   const [fov, setFov] = useState(65);
+  const [daylightBrightness, setDaylightBrightness] = useState(100);
   const [unavailable, setUnavailable] = useState(false);
   const [walkStatus, setWalkStatus] = useState('');
   const [walkReady, setWalkReady] = useState(false);
@@ -345,9 +371,10 @@ function App() {
     change(existing => patchFurniture(existing, id, patch));
   }
 
-  function add(productId, copy) {
+  function add(productId, { copy, rugTone } = {}) {
     const source = copy && rooms.find(({ boundary }) => pointInBoundary(copy.x / 1000, copy.z / 1000, boundary));
     const item = addFurniture(productId, source?.id ?? roomId, items, copy, selectedId);
+    if (productId === roundRugId && rugTone) item.rugTone = rugTone;
     change(existing => [...existing, item]);
     selectItem(item.id);
   }
@@ -454,7 +481,7 @@ function App() {
             {mode === 'plan' && <PlanCanvas {...{ items, roomId, selectedId, zoom, pan, setPan, zoomPlan, selectRoom }}
               selectItem={selectItem} commitMove={({ id, x, z }) => update(id, { x, z })} />}
             {previewOpened && !unavailable && <Suspense fallback={mode === 'orbit' && <p className="studio-stage-message" role="status">3D 화면을 준비하고 있어요.</p>}>
-              <Preview {...{ scene, mode, items, height, fov, setUnavailable, setWalkStatus, walkReady, setWalkReady }}
+              <Preview {...{ scene, mode, items, height, fov, daylightBrightness, setUnavailable, setWalkStatus, walkReady, setWalkReady }}
                 room={roomId} selected={selectedId} onPickRoom={pickRoom} />
             </Suspense>}
             {mode === 'walk' && !walkReady && !unavailable && <p className="studio-stage-message studio-walk-loading" role="status">실내 재질과 조명을 준비하고 있어요.</p>}
@@ -472,7 +499,7 @@ function App() {
             </div>
             {mode === 'walk' && walkStatus && !unavailable && <p className="studio-walk-status" role="status">{walkStatus}</p>}
           </div>
-          {mode === 'walk' && !unavailable && <WalkControls {...{ height, setHeight, fov, setFov, scene }} ready={walkReady} />}
+          {mode !== 'plan' && !unavailable && <ViewControls {...{ mode, height, setHeight, fov, setFov, daylightBrightness, setDaylightBrightness, scene, walkReady }} />}
           <footer className="studio-view-footer">
             <span id="view-help">{controls[mode]}</span>
             {mode === 'plan' && <span className="studio-room-measure" title="공간의 최대 가로와 세로 치수">
@@ -494,7 +521,7 @@ function App() {
           </div>
           <div hidden={showPlacedList}>
             {selected ? <Inspector key={selected.id} item={selected} items={items} commit={(patch) => update(selected.id, patch)}
-              duplicate={() => add(null, selected)} remove={() => change(existing => existing.filter(({ id }) => id !== selected.id))} />
+              duplicate={() => add(null, { copy: selected })} remove={() => change(existing => existing.filter(({ id }) => id !== selected.id))} />
               : <div className="studio-furniture-empty"><Box size={25} aria-hidden="true" /><p>평면에서 가구를 선택하면 상세를 편집할 수 있어요.</p></div>}
           </div>
         </aside>

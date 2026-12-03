@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { turnedProfile } from './furnitureGeometry.js';
 import { isjakt, isjaktLights } from './isjaktModel.js';
+import { tizio } from './tizioModel.js';
+import { tolomeo } from './tolomeoModel.js';
 
 function nessino(part, get, color) {
   const resin = get(color, 'lacquer'), warm = get('#ffc478', 'diffuser');
@@ -13,30 +15,6 @@ function nessino(part, get, color) {
   for (const [x, z] of [[.082, 0], [-.082, 0], [0, .082], [0, -.082]]) {
     part.put(warm, new THREE.SphereGeometry(.017, 16, 12).scale(1.45, .76, 1), x, .146, z);
   }
-}
-
-function tolomeo(part, get, color) {
-  const aluminium = get(color, 'metal'), rim = get('#777c79', 'satin'), cable = get('#555955', 'rubber');
-  const base = [-.14, .042, 0], elbow = [-.202, .34, 0], hinge = [.135, .337, 0];
-  part.put(aluminium, turnedProfile([[0, 0], [.082, 0], [.085, .004], [.084, .009], [.075, .012], [.022, .016], [0, .016]]), base[0], 0, 0);
-  part.leg(rim, [base[0], .012, 0], base, .014, .011);
-  for (const z of [-.006, .006]) {
-    part.leg(aluminium, [base[0], base[1], z], [elbow[0], elbow[1], z], .0048, .0048);
-    part.leg(aluminium, [elbow[0], elbow[1], z], [hinge[0], hinge[1], z], .0046, .0038);
-  }
-  part.leg(cable, [base[0] - .015, .049, 0], [elbow[0] - .014, elbow[1] - .006, 0], .0013, .0013);
-  part.leg(cable, [elbow[0] + .009, elbow[1] + .015, 0], [hinge[0] - .006, hinge[1] + .005, 0], .0013, .0013);
-  for (const [x, y] of [base, elbow, hinge]) {
-    part.leg(rim, [x, y, -.013], [x, y, .013], .011, .011);
-    part.leg(aluminium, [x, y, .013], [x, y, .015], .006, .006);
-  }
-  const lip = [.173, .27, 0], tilt = .49;
-  const shade = turnedProfile([[.055, .002], [.058, 0], [.059, .004], [.055, .016], [.034, .052],
-    [.021, .065], [.019, .082], [0, .082]]).rotateZ(tilt);
-  part.put(aluminium, shade, ...lip);
-  const lining = turnedProfile([[0, .048], [.022, .047], [.046, .021], [.055, .002]]).rotateZ(tilt);
-  part.put(get('#fff0d9', 'diffuser'), lining, ...lip);
-  part.leg(rim, [hinge[0], hinge[1], 0], [.135, .364, 0], .003, .003);
 }
 
 function ilio(part, get, color) {
@@ -69,22 +47,21 @@ function readingArm(part, get, color) {
   part.put(get('#fff0d9', 'diffuser'), turnedProfile([[0, .095], [.05, .075], [.086, .035], [.098, .004]]), .17, 1.222, 0);
 }
 
-const designs = { nessino, 'tolomeo-micro': tolomeo, ilio, castore, isjakt, 'reading-arm': readingArm };
-export function lamp(part, { model, get, color }) {
-  (designs[model] ?? nessino)(part, get, color);
+const designs = { nessino, tolomeo, tizio, ilio, castore, isjakt, 'reading-arm': readingArm };
+export function lamp(part, { model, get, color, product }) {
+  (designs[model] ?? nessino)(part, get, color, product);
 }
 
 // 광원 위치는 정규화된 모델 좌표, 조사 방향은 제품 기본 자세의 로컬 좌표다.
 const sources = {
   nessino: [{ position: [0, .575, 0], color: 0xffc27a, intensity: 1.3, reach: 2.3 }],
-  'tolomeo-micro': [{ position: [.397, .715, 0], color: 0xffe1ba, intensity: 2.2, reach: 2.6, direction: [.47, -.88, 0], angle: .80 }],
   ilio: [{ position: [0, 1.003, 0], color: 0xffdbab, intensity: 8.5, reach: 4, direction: [0, 1, 0], angle: .89 }],
   castore: [{ position: [0, .125 / .72, 0], color: 0xffe3bf, intensity: 3.7, reach: 3.5 }],
   isjakt: isjaktLights,
   'reading-arm': [{ position: [.17 / .54, 1.2 / 1.34, 0], color: 0xffd9a8, intensity: 3.2, reach: 3, direction: [0, -1, 0], angle: .75 }],
 };
 
-export function attachLampLight(root, product, spec = sources[product.model][0]) {
+export function attachLampLight(root, product, spec = (product.lights ?? sources[product.model])[0]) {
   const light = spec.direction
     ? new THREE.SpotLight(spec.color, spec.intensity, spec.reach, spec.angle, .6)
     : new THREE.PointLight(spec.color, spec.intensity, spec.reach);
@@ -100,7 +77,7 @@ export function attachLampLight(root, product, spec = sources[product.model][0])
 }
 
 export function attachLampLights(root, product) {
-  return sources[product.model].map(spec => attachLampLight(root, product, spec));
+  return (product.lights ?? sources[product.model]).map(spec => attachLampLight(root, product, spec));
 }
 
 export function setSuspensionLength(root, extra) {

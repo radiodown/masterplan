@@ -7,7 +7,7 @@ import { finishes84b, roomFinishes } from '../finishSchedule84b.js';
 import { roomWallEdges, skirtingHeight, wallFaceSpan } from '../roomWallFaces.js';
 import { columnWidth, doorColor, doorPalette, fridgeSetSize } from './bespokeColumns.js';
 import { furnitureRoom } from './layout.js';
-import { furnishingColor, productOf } from './productCatalog.js';
+import { furnishingColor, productOf, roundRugId, rugToneOf } from './productCatalog.js';
 
 const finishTones = {
   plank: '밝은 우드', entry: '펄 그레이', art: '비앙코 화이트', kitchen: '샌드 아이보리',
@@ -133,6 +133,9 @@ export function currentRoomPalette(room, items, basicKitchen = false) {
         const color = doorColor(item, column);
         add(color, doorPalette.get(color) ?? '사용자 지정색', item.name + ' · ' + column.label + ' 도어', doorArea);
       }
+    } else if (product?.model === roundRugId) {
+      const { color, label } = rugToneOf(item);
+      add(color, label, item.name + ' · ' + label, Math.PI * (item.width / 2000) ** 2);
     } else {
       const area = item.width * Math.max(item.depth, item.height) / 1e6;
       add(furnishingColor(item), item.name, product ? item.name + ' · ' + product.finish : item.name, area);

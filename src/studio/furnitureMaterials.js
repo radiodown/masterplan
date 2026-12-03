@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { dentonArtwork } from './dentonArtwork.js';
+import { wharfedaleArtwork } from './wharfedaleArtwork.js';
+import { leakPanelArtwork } from './leakStereo130Artwork.js';
+import { rugPileTextures } from './roundRugModel.js';
 
 const tau = 2 * Math.PI;
 
@@ -150,17 +152,27 @@ function oakFoil(u, v) {
   return 249 - 25 * fibre ** 2 - 18 * ring ** 6 * (.3 + .7 * fibre) - 24 * pores ** 4;
 }
 
+const grilleWeave = {
+  size: 128, repeat: 44, sample: (u, v) => {
+    const warp = .5 + .5 * Math.cos(tau * (8 * u + 4 * v)), weft = .5 + .5 * Math.cos(tau * (8 * u - 4 * v));
+    return 62 + 157 * Math.max(warp ** 4, .86 * weft ** 3) + 23 * flecks(u, v);
+  },
+};
+
 const surfaceTiles = {
   oakFoil: { size: 768, sample: oakFoil },
   walnutVeneer: { size: 512, sample: walnutVeneer },
-  speakerCloth: { size: 128, repeat: 44, sample: (u, v) => {
-    const warp = .5 + .5 * Math.cos(tau * (8 * u + 4 * v)), weft = .5 + .5 * Math.cos(tau * (8 * u - 4 * v));
-    return 62 + 157 * Math.max(warp ** 4, .86 * weft ** 3) + 23 * flecks(u, v);
-  } },
+  speakerCloth: grilleWeave,
+  lintonCloth: { ...grilleWeave, alpha: value => 178 + 77 * THREE.MathUtils.smoothstep(value, 82, 160) },
   speakerFelt: { size: 128, repeat: 24, sample: (u, v) => 209 + 40 * flecks(4 * u, 4 * v) },
   wovenKevlar: { size: 64, repeat: 94, sample: (u, v) => {
     const warp = .5 + .5 * Math.cos(tau * 7 * (u + v)), weft = .5 + .5 * Math.cos(tau * 7 * (u - v));
     return 135 + 103 * (Math.floor(u * 14) % 2 ? warp : weft);
+  } },
+  matteKevlar: { size: 128, repeat: 53, sample: (u, v) => {
+    const a = 8 * (u + v), b = 8 * (u - v);
+    const strand = (Math.floor(a) + Math.floor(b)) % 2 ? a : b;
+    return 133 + 111 * Math.sin(Math.PI * strand) ** 2;
   } },
   tweeterMesh: { size: 64, repeat: 110, cutout: true, sample: (u, v) => {
     const row = Math.floor(v * 6);
@@ -176,12 +188,13 @@ const surfaceTiles = {
   powderCoat: { size: 64, repeat: 8, sample: (u, v) => 247 + 8 * flecks(u, v) },
   brushedSteel: { size: 128, repeat: 3.5, sample: (u, v) => 236 + 16 * fibres(u, v) + 3 * Math.cos(tau * v * 33) },
   perforatedSteel: { size: 64, repeat: 68, sample: perforation },
+  leakVentMesh: { size: 64, repeat: 145, sample: perforation },
 };
 
-function surfaceMap({ size, repeat, sample, cutout }) {
+function surfaceMap({ size, repeat, sample, cutout, alpha }) {
   const map = texture(size, size, (u, v) => {
     const value = sample(u, v);
-    return cutout ? [255, 255, 255, value] : [value, value, value];
+    return cutout ? [255, 255, 255, value] : [value, value, value, alpha?.(value)];
   });
   if (repeat) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -207,20 +220,29 @@ export function makeFurnitureMaterials() {
     return [value - 6, value + 1, value + 3];
   });
   const surfaceMaps = new Map();
-  let display;
+  let display, pileMaps;
+  const wool = { roughness: .94, specularIntensity: .14, sheen: .32, sheenColor: new THREE.Color('#a7a095'),
+    sheenRoughness: .88, vertexColors: true };
   const finishes = {
     paint: { roughness: .55 },
     fabric: { map: weave, bumpMap: weave, bumpScale: .00065, roughness: .95 },
+    rugPile: { ...wool, normalScale: new THREE.Vector2(.72, .72) },
+    rugYarn: wool,
     wood: { map: grain, bumpMap: grain, bumpScale: .00035, roughness: .48 },
     oakFoil: { roughness: .53, bumpScale: .00007 },
     walnutVeneer: { roughness: .48, specularIntensity: .42, bumpScale: .00012 },
     speakerCloth: { roughness: .93, bumpScale: .00019 },
+    lintonCloth: { roughness: .94, bumpScale: .00015, transparent: true, depthWrite: false },
     speakerFelt: { roughness: .96, bumpScale: .00004 },
     portLining: { roughness: 1, specularIntensity: .04 },
     wovenKevlar: { roughness: .46, metalness: .18, bumpScale: .00010 },
+    matteKevlar: { roughness: .60, metalness: .04, specularIntensity: .43, bumpScale: .00013 },
     tweeterMesh: { roughness: .44, metalness: .50, alphaTest: .43 },
     wharfedaleBadge: { roughness: .38, metalness: .45 },
     dentonPlate: { roughness: .46, metalness: .28 },
+    lintonPlate: { roughness: .46, metalness: .28 },
+    leakFrontPanel: { roughness: .39, metalness: .34 },
+    leakRearPanel: { roughness: .52, metalness: .28 },
     quartz: { roughness: .34, bumpScale: .00006 },
     bamboo: { roughness: .43, bumpScale: .00018 },
     leather: { bumpMap: weave, bumpScale: .00018, roughness: .56 },
@@ -237,7 +259,9 @@ export function makeFurnitureMaterials() {
     dockedSatin: { roughness: .37, metalness: .19, vertexColors: true },
     brushedSteel: { bumpScale: .00010, roughness: .34, metalness: .48 },
     perforatedSteel: { bumpScale: .00055, roughness: .39, metalness: .52 },
+    leakVentMesh: { bumpScale: .00013, roughness: .48, metalness: .42 },
     smokedGlass: { roughness: .09, clearcoat: 1, clearcoatRoughness: .06, transparent: true, opacity: .49, depthWrite: false },
+    opticalGlass: { roughness: .12, metalness: .10, transparent: true, opacity: .16, depthWrite: false },
     satinGlass: { roughness: .36, metalness: .02, clearcoat: .48, clearcoatRoughness: .27 },
     bespokeGlass: { roughness: .29, metalness: 0, ior: 1.49, clearcoat: .72, clearcoatRoughness: .16 },
     indicator: { roughness: .4, emissive: '#d7e5e9', emissiveIntensity: .42 },
@@ -259,18 +283,26 @@ export function makeFurnitureMaterials() {
         const settings = finishes[finish];
         const Material = settings?.clearcoat || settings?.specularIntensity !== undefined ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
         const material = new Material({ name: finish, color, ...finishes[finish] });
+        if (finish === 'rugPile') {
+          pileMaps ??= rugPileTextures();
+          Object.assign(material, pileMaps);
+        }
         const tile = finish === 'brushedNickel' ? 'brushedSteel' : finish;
         if (surfaceTiles[tile]) {
           if (!surfaceMaps.has(tile)) surfaceMaps.set(tile, surfaceMap(surfaceTiles[tile]));
           material.map = surfaceMaps.get(tile);
           if (finishes[finish].bumpScale) material.bumpMap = material.map;
         }
-        if (finish === 'wharfedaleBadge' || finish === 'dentonPlate') {
-          const map = dentonArtwork(finish);
+        if (finish === 'wharfedaleBadge' || finish === 'dentonPlate' || finish === 'lintonPlate') {
+          const map = wharfedaleArtwork(finish);
           if (map) {
             material.map = map;
             surfaceMaps.set(finish, map);
           }
+        }
+        if (finish === 'leakFrontPanel' || finish === 'leakRearPanel') {
+          if (!surfaceMaps.has(finish)) surfaceMaps.set(finish, leakPanelArtwork(finish === 'leakRearPanel'));
+          material.map = surfaceMaps.get(finish);
         }
         if (finish === 'lcd') {
           display ??= controlScreen();
@@ -299,7 +331,7 @@ export function makeFurnitureMaterials() {
     },
     dispose() {
       for (const material of materials.values()) material.dispose();
-      for (const map of [weave, grain, silver, display, ...surfaceMaps.values()]) map?.dispose();
+      for (const map of [weave, grain, silver, display, ...surfaceMaps.values(), ...Object.values(pileMaps ?? {})]) map?.dispose();
     },
   };
 }

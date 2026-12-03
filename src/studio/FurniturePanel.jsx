@@ -1,22 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Archive, Armchair, BedDouble, Bot, Box, Check, ChevronDown, DoorClosed, Image as ImageIcon,
-  Lamp, LampDesk, Library, LocateFixed, Pencil, Plus, RectangleHorizontal, Refrigerator, Search, Sofa, Speaker,
+  Archive, Armchair, BedDouble, Bot, Box, Check, ChevronDown, Circle, DoorClosed, Image as ImageIcon,
+  Lamp, LampDesk, Library, LocateFixed, Pencil, Plus, RadioReceiver, RectangleHorizontal, Refrigerator, Search, Sofa, Speaker,
   Sprout, Table2, TvMinimal, Utensils, WashingMachine, X,
 } from 'lucide-react';
 import { roomName, rooms } from '../floorPlan84b.js';
 import { furnitureRoom } from './layout.js';
-import { furnishingColor, furnishingTypes, listedProductEntries, onebodyColorOptions, productOf, products } from './productCatalog.js';
+import { furnishingColor, furnishingTypes, listedProductEntries, onebodyColorOptions, productOf, products, roundRugId, rugToneOf, rugTones } from './productCatalog.js';
+import { tizioDefaultId } from './tizioSizes.js';
+import { tolomeoDefaultId } from './tolomeoSizes.js';
 
 const icons = {
   sofa: Sofa, bed: BedDouble, table: Table2, desk: LampDesk, closet: DoorClosed, console: TvMinimal,
   chair: Armchair, shelf: Library, drawers: Archive, lamp: Lamp, fridge: Refrigerator,
-  laundry: WashingMachine, robot: Bot, dishwasher: Utensils, speaker: Speaker,
+  laundry: WashingMachine, robot: Bot, dishwasher: Utensils, speaker: Speaker, amplifier: RadioReceiver,
   rug: RectangleHorizontal, art: ImageIcon, plant: Sprout, custom: Box,
 };
 
 const categories = [
-  { id: 'appliances', label: '가전', types: ['fridge', 'laundry', 'robot', 'dishwasher', 'speaker'] },
+  { id: 'appliances', label: '가전', types: ['fridge', 'laundry', 'robot', 'dishwasher', 'speaker', 'amplifier'] },
   { id: 'chairs', label: '의자', types: ['chair'] },
   { id: 'sofas-beds', label: '소파·침대', types: ['sofa', 'bed'] },
   { id: 'tables-desks', label: '테이블·책상', types: ['table', 'desk'] },
@@ -30,14 +32,21 @@ const roomOptions = [...rooms.map(room => ({ id: room.id, label: roomName(room) 
 const labelsByRoom = Object.fromEntries(roomOptions.map(({ id, label }) => [id, label]));
 const collator = new Intl.Collator('ko-KR', { numeric: true });
 const defaultWasherColorId = onebodyColorOptions[0].id;
+const catalogAliases = {
+  [roundRugId]: ['원형 러그', '라운드 러그', '샤기 러그', '장모 러그', '부드러운 러그', '아이보리', '흰색', '카펫', 'round rug', ...rugTones.map(tone => tone.label)],
+  [defaultWasherColorId]: onebodyColorOptions.flatMap(({ id, label }) => [id, label]),
+  [tizioDefaultId]: ['Tizio Mini', '티지오 마이크로'],
+  [tolomeoDefaultId]: ['톨로메오 클래식', '톨로메오 기본형', 'Tolomeo Classic', 'Tolomeo Tavolo'],
+};
 const listedRows = listedProductEntries
   .map(([id, product]) => ({
     id, productId: id, name: product.catalogName ?? product.name, type: product.type, product,
-    aliases: id === defaultWasherColorId ? onebodyColorOptions.flatMap(({ id, label }) => [id, label]) : [],
+    aliases: [...(catalogAliases[id] ?? []), ...(product.sizeFamily?.options ?? []).flatMap(option =>
+      [option.id, option.label, product.sizeFamily.english + ' ' + option.english, products[option.id].name])],
   }))
   .sort((a, b) => collator.compare(a.name, b.name));
 const normalize = (value) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const brandNames = { IKEA: '이케아', Artemide: '아르떼미데', 삼성전자: 'Samsung' };
+const brandNames = { IKEA: '이케아', Artemide: '아르떼미데 아르떼미떼 아르테미데', LEAK: '리크', 삼성전자: 'Samsung' };
 
 function matchesSearch(query, { name, type, productId, product, location, aliases = [] }) {
   if (!query.length) return true;
@@ -68,13 +77,31 @@ function placedRows(items) {
   return rows.map(({ matchingName, number, ...item }) => {
     const location = labelsByRoom[item.roomId];
     const subtitle = counts.get(matchingName) > 1 ? `${location} · ${number}번` : location;
-    return { ...item, location, subtitle, product: productOf(item) };
+    const product = productOf(item);
+    if (product?.model === roundRugId) {
+      const { label } = rugToneOf(item);
+      return { ...item, location, subtitle: subtitle + ' · ' + label, product, aliases: [label] };
+    }
+    return { ...item, location, subtitle, product };
   });
 }
 
-export function FurnitureIcon({ type, color, size = 18 }) {
-  const Icon = icons[type];
+export function FurnitureIcon({ type, color, shape, size = 18 }) {
+  const Icon = shape === 'round' ? Circle : icons[type];
   return <span className="studio-object-icon" style={{ '--object-color': color }}><Icon size={size} aria-hidden="true" /></span>;
+}
+
+export function RugToneSelect({ value, onChange, label }) {
+  const group = useId();
+  return <fieldset className="studio-rug-tones" aria-label={label}>
+    <legend>색상</legend>
+    <div>{rugTones.map(tone => <label key={tone.id} title={tone.id === 'oatmeal' ? '월넛 가구에 추천하는 따뜻한 베이지' : tone.label}>
+      <input type="radio" name={group} value={tone.id} checked={value === tone.id} onChange={() => onChange(tone.id)} />
+      <span className="studio-rug-swatch" style={{ backgroundColor: tone.color }} aria-hidden="true">
+        {value === tone.id && <Check size={11} strokeWidth={3} />}
+      </span>{tone.label}
+    </label>)}</div>
+  </fieldset>;
 }
 
 export function WasherColorSelect({ value, onChange, label }) {
@@ -82,6 +109,15 @@ export function WasherColorSelect({ value, onChange, label }) {
     <span>색상</span>
     <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
       {onebodyColorOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+    </select>
+  </label>;
+}
+
+export function LampSizeSelect({ family, value, onChange, label = '사이즈' }) {
+  return <label className="studio-field">
+    <span>사이즈</span>
+    <select aria-label={label} value={value} onChange={event => onChange(event.target.value)}>
+      {family.options.map(({ id, label: sizeName }) => <option key={id} value={id}>{sizeName}</option>)}
     </select>
   </label>;
 }
@@ -178,7 +214,7 @@ export function PlacedFurnitureList({ items, selectedId, select, clear }) {
       {filtered.length > 0 ? <FurnitureGroups groups={groups} label="배치 가구" renderRow={item =>
         <button type="button" className="studio-furniture-row" aria-pressed={item.id === selectedId}
           onClick={() => select(item.id)} title={`${item.name} · ${item.location} · X ${item.x}, Z ${item.z} mm`}>
-          <FurnitureIcon type={item.type} color={furnishingColor(item)} />
+          <FurnitureIcon type={item.type} shape={item.product?.shape} color={furnishingColor(item)} />
           <span className="studio-furniture-text"><strong>{item.name}</strong><small>{item.subtitle}</small></span>
           {item.id === selectedId && <Check size={16} aria-hidden="true" />}
         </button>
@@ -198,6 +234,8 @@ export function FurnitureAddPanel({ items, room, add }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [washerColorId, setWasherColorId] = useState(defaultWasherColorId);
+  const [lampSizes, setLampSizes] = useState({});
+  const [rugTone, setRugTone] = useState(rugTones[0].id);
   const catalogRows = useMemo(() => {
     const placedChairIds = new Set(items.filter(item => item.type === 'chair').map(item => item.productId));
     return listedRows.filter(row => row.type !== 'chair' || placedChairIds.has(row.id));
@@ -232,17 +270,24 @@ export function FurnitureAddPanel({ items, room, add }) {
     </div>
     <div className="studio-furniture-results" ref={results}>
       {rows.length > 0 ? <FurnitureGroups groups={groups}
-        label="추가할 모델" renderRow={({ id, name, type, product }) => {
+        label="추가할 모델" renderRow={({ id, name, type }) => {
           const isWasher = id === defaultWasherColorId;
-          const selectedId = isWasher ? washerColorId : id;
-          const button = <button type="button" className="studio-furniture-row" aria-label={`${name} 추가`} onClick={() => add(selectedId)}>
-            <FurnitureIcon type={type} color={products[selectedId].color} />
-            <span className="studio-furniture-text"><strong>{name}</strong><small>{product.brand} · {product.size.join(' × ')} mm</small></span>
+          const selectedId = isWasher ? washerColorId : lampSizes[id] ?? id;
+          const product = products[selectedId];
+          const isRug = id === roundRugId;
+          const button = <button type="button" className="studio-furniture-row" aria-label={`${name} 추가`} onClick={() => add(selectedId, isRug ? { rugTone } : undefined)}>
+            <FurnitureIcon type={type} shape={product.shape} color={isRug ? rugToneOf({ rugTone }).color : product.color} />
+            <span className="studio-furniture-text"><strong>{name}</strong><small>{product.brand} · {isRug ? 'Ø' + product.size[0] + ' × ' + product.size[2] : product.size.join(' × ')} mm</small></span>
             <span className="studio-add-model-icon"><Plus size={16} aria-hidden="true" /></span>
           </button>;
-          return isWasher ? <div className="studio-catalog-color-row">
+          if (isRug) return <div className="studio-catalog-variant-row">{button}
+            <RugToneSelect label="추가할 러그 색상" value={rugTone} onChange={setRugTone} />
+          </div>;
+          return isWasher || product.sizeFamily ? <div className="studio-catalog-variant-row">
             {button}
-            <WasherColorSelect label="추가할 세탁기 색상" value={washerColorId} onChange={setWasherColorId} />
+            {product.sizeFamily ? <LampSizeSelect family={product.sizeFamily} label={`추가할 ${product.sizeFamily.name} 사이즈`} value={selectedId}
+              onChange={value => setLampSizes(current => ({ ...current, [id]: value }))} />
+              : <WasherColorSelect label="추가할 세탁기 색상" value={washerColorId} onChange={setWasherColorId} />}
           </div> : button;
         }} /> : <div className="studio-furniture-empty">
           <Search size={23} aria-hidden="true" />

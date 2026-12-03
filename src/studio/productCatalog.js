@@ -1,4 +1,6 @@
 import { fridgeColumns, fridgeSetId, fridgeSetSize } from './bespokeColumns.js';
+import { tizioProducts } from './tizioSizes.js';
+import { tolomeoProducts } from './tolomeoSizes.js';
 
 export const furnishingTypes = {
   sofa: { name: '소파', color: '#728b78' },
@@ -16,6 +18,7 @@ export const furnishingTypes = {
   robot: { name: '로봇청소기', color: '#bbb0a3' },
   dishwasher: { name: '식기세척기', color: '#e7e7e4' },
   speaker: { name: '스피커', color: '#34363a' },
+  amplifier: { name: '앰프', color: '#835d46' },
   rug: { name: '러그', color: '#cfc0a3' },
   art: { name: '액자', color: '#c9a46a' },
   plant: { name: '화분', color: '#6f7d4f' },
@@ -24,10 +27,30 @@ export const furnishingTypes = {
 
 export const customSize = [1000, 600, 800];
 
+export const roundRugId = 'round-pile-rug';
+export const rugTones = [
+  { id: 'milk', label: '밀크 화이트', color: '#f3eee5' },
+  { id: 'oatmeal', label: '오트밀 베이지', color: '#d7c4a8' },
+  { id: 'greige', label: '웜 그레이지', color: '#b8afa4' },
+  { id: 'sage', label: '세이지 그린', color: '#a5af98' },
+];
+
+export function rugToneOf(item) {
+  return rugTones.find(tone => tone.id === item.rugTone) ?? rugTones[0];
+}
+
 export const onebodyColorOptions = [
   { id: 'WH90F2522BBHW', label: '화이트' },
   { id: 'WH90F2522AAHS', label: '다크스틸' },
 ];
+
+const lintonCabinet = {
+  brand: 'Wharfedale', type: 'speaker', model: 'linton-85', name: '와피데일 린톤 85 월넛',
+  size: [300, 360, 565], cabinet: [300, 330, 565], color: '#754c39', mount: 'surface', baseOffsetZ: 15,
+  removableGrille: true, finish: 'Linton 85th Anniversary · 월넛 무늬목 · 3웨이 · 본체 1통',
+  url: 'https://www.wharfedale.co.uk/products/linton?variant=49337422381404',
+  stand: { size: [300, 330, 437], url: 'https://www.wharfedale.co.uk/products/linton-stands?variant=49337436012892' },
+};
 
 // 제조사 제품 페이지에 표기된 외형 치수를 가로 × 깊이 × 높이(mm) 순서로 기록합니다.
 export const products = {
@@ -102,11 +125,8 @@ export const products = {
     mount: 'surface', baseDiameter: 125, finish: 'Nessino · 오렌지 폴리카보네이트',
     url: 'https://www.artemide.com/en/subfamily/23264/nessino',
   },
-  A011800: {
-    brand: 'Artemide', type: 'lamp', model: 'tolomeo-micro', name: '톨로메오 마이크로 데스크 램프', size: [450, 170, 370], color: '#b5b9b8',
-    mount: 'surface', baseDiameter: 170, baseOffsetX: -140, finish: 'Tolomeo Micro · 알루미늄 · 도면 기본 자세',
-    url: 'https://www.artemide.com/en/subfamily/1834025/tolomeo-micro-table',
-  },
+  ...tolomeoProducts,
+  ...tizioProducts,
   '1640W10APP': {
     brand: 'Artemide', type: 'lamp', model: 'ilio', name: '일리오 플로어 램프', size: [300, 300, 1750], color: '#ad3f35',
     mount: 'floor', finish: 'Ilio · 레드 · 상향 간접광', url: 'https://www.artemide.com/en/subfamily/1548185/ilio',
@@ -154,6 +174,18 @@ export const products = {
     removableGrille: true, finish: 'Denton 85th Anniversary · 앤티크 월넛 무늬목 · 1통',
     url: 'https://www.wharfedale.co.uk/products/denton-85?variant=49337350586716',
   },
+  'W-LIN85-WAL': {
+    ...lintonCabinet, mount: 'floor', withoutStand: lintonCabinet,
+    size: [300, 360, lintonCabinet.size[2] + lintonCabinet.stand.size[2]],
+    finish: 'Linton 85th Anniversary · 월넛 무늬목 · 1통 · 전용 받침대 포함',
+  },
+  LEKIASTR130WLN: {
+    brand: 'LEAK', type: 'amplifier', model: 'leak-stereo-130', name: 'LEAK Stereo 130 월넛',
+    size: [326, 276, 146], cabinet: [326, 256, 133], baseOffsetZ: 3, mount: 'surface', color: '#754b37',
+    finish: '스테레오 인티앰프 · 월넛 무늬목 · 실버 알루미늄 전면',
+    vent: { width: 266, depth: 84, z: -23, columns: 4, rows: 12, columnPitch: 63, rowPitch: 5.5, slotWidth: 54, slotDepth: 2.8 },
+    url: 'https://leak-hifi.co.uk/products/stereo-130?variant=49669761335560',
+  },
   'library-sofa': {
     brand: '제안', collection: 'library', type: 'sofa', model: 'lowback', listed: false, bodyFinish: 'leather',
     name: '코냑 가죽 로우백 3인 소파', size: [2300, 950, 760], color: '#8b5330',
@@ -193,6 +225,10 @@ export const products = {
   'library-rug': {
     brand: '제안', collection: 'library', type: 'rug', model: 'wool', listed: false, name: '울 러그 200 × 300',
     size: [3000, 2000, 12], color: '#cdbd9f', finish: '제안 품목 · 오트밀 울 · 소파 앞다리만 올림',
+  },
+  [roundRugId]: {
+    brand: '스튜디오', type: 'rug', model: roundRugId, shape: 'round', name: '소프트 원형 러그',
+    size: [1600, 1600, 28], color: rugTones[0].color, finish: '긴 컷 파일 · 둥글게 마감한 테두리',
   },
   [fridgeSetId]: {
     brand: '삼성전자', type: 'fridge', model: fridgeSetId, name: '비스포크 1도어 3종 세트',
@@ -241,13 +277,16 @@ export const products = {
 
 export const listedProductEntries = Object.entries(products).filter(([, product]) => product.listed !== false);
 
-export function productOf({ productId, type }) {
+export function productOf({ productId, type, standOn }) {
   const product = products[productId];
-  return product?.type === type ? product : undefined;
+  if (!product || product.type !== type) return undefined;
+  // 받침대 설정이 생기기 전에 저장한 린톤은 본체 치수와 선반 배치를 유지한다.
+  return product.withoutStand && standOn !== true ? product.withoutStand : product;
 }
 
 export function furnishingColor(item) {
-  return productOf(item)?.color ?? furnishingTypes[item.type].color;
+  const product = productOf(item);
+  return product?.model === roundRugId ? rugToneOf(item).color : product?.color ?? furnishingTypes[item.type].color;
 }
 
 export function productDimensions([width, depth, height]) {
@@ -255,6 +294,6 @@ export function productDimensions([width, depth, height]) {
 }
 
 export function modelPatch(productId) {
-  const { type, name, size } = products[productId];
-  return { productId, type, name, ...productDimensions(size) };
+  const { type, name, size, stand } = products[productId];
+  return { productId, type, name, ...productDimensions(size), ...(stand && { standOn: true }) };
 }

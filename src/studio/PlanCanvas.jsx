@@ -141,20 +141,24 @@ function drawFurniture(context, item, active, warning, scale) {
   const w = item.width / 1000, d = item.depth / 1000;
   const x = -w / 2, z = -d / 2;
   const product = productOf(item), model = product?.model;
+  const terminalDepth = product?.removableGrille ? d * (1 - product.cabinet[1] / product.size[1]) : 0;
   const accent = warning ? '#a6402d' : active ? '#2d604f' : '#414d43';
   context.save();
   context.translate(item.x / 1000, item.z / 1000);
   context.rotate(item.rotation * Math.PI / 180);
   context.beginPath();
-  if (['nessino', 'gladom', 'castore', 'olive-tree'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
-  else if (item.type === 'lamp' && product?.baseOffsetX) {
+  if (product?.shape === 'round' || ['nessino', 'gladom', 'castore', 'olive-tree'].includes(model)) context.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
+  else if (item.type === 'lamp' && product?.baseOffsetX != null) {
     const [width, depth] = product.size, diameter = product.baseDiameter ?? depth;
     context.ellipse(w * product.baseOffsetX / width, 0, w * diameter / (2 * width), d * diameter / (2 * depth), 0, 0, Math.PI * 2);
   }
   else if (model === 'holmerud') context.rect(x, z, w, d);
-  else if (model === 'denton-85') {
-    const bodyDepth = d * product.cabinet[1] / product.size[1];
-    context.roundRect(x, d / 2 - bodyDepth, w, bodyDepth, .007 * Math.min(w, d));
+  else if (model === 'leak-stereo-130') {
+    const depth = product.cabinet[1] / product.size[1];
+    context.rect(x, d * (product.baseOffsetZ / product.size[1] - depth / 2), w, d * depth);
+  }
+  else if (terminalDepth > 0) {
+    context.roundRect(x, z + terminalDepth, w, d - terminalDepth, .007 * Math.min(w, d));
   } else context.roundRect(x, z, w, d, model === 'stenared' ? .025 * Math.min(w, d) : Math.min(.07, w / 4, d / 4));
   context.fillStyle = furnishingColor(item);
   context.fill();
@@ -234,10 +238,33 @@ function drawFurniture(context, item, active, warning, scale) {
       panel(cx, .427, .98 / bays, .112, .004, finish);
     }
   } else if (item.type === 'rug') {
-    panel(0, 0, 1 - .12 / w, 1 - .12 / d, .01, '#ffffff1c', '#7d6b4f40');
-  } else if (model === 'denton-85') {
-    const terminalDepth = d * (1 - product.cabinet[1] / product.size[1]);
-    rectangle(context, [-.055 * w, z, .055 * w, z + terminalDepth], '#999182');
+    if (product?.shape === 'round') {
+      context.beginPath();
+      for (let i = 0; i < 120; i++) {
+        const r = Math.sqrt((i + .5) / 120) * .482, angle = i * 2.399963;
+        const px = r * Math.cos(angle) * w, pz = r * Math.sin(angle) * d;
+        context.moveTo(px, pz); context.lineTo(px + .009 * w, pz + .006 * d * Math.sin(6 * px + 4 * pz));
+      }
+      context.strokeStyle = '#77695340'; context.lineWidth = .7 / scale; context.stroke();
+    } else panel(0, 0, 1 - .12 / w, 1 - .12 / d, .01, '#ffffff1c', '#7d6b4f40');
+  } else if (model === 'leak-stereo-130') {
+    const [width, depth] = product.size, v = product.vent, sx = w / width, sz = d / depth;
+    panel(0, v.z / depth, v.width / width, v.depth / depth, .012, '#343538');
+    const rowStep = v.rowPitch * sz * scale < 1.4 ? 3 : 1;
+    for (let col = 0; col < v.columns; col++) {
+      const cx = (col - (v.columns - 1) / 2) * v.columnPitch;
+      for (let row = 0; row < v.rows; row += rowStep) {
+        const cz = v.z + (row - (v.rows - rowStep) / 2) * v.rowPitch;
+        const slot = [(cx - v.slotWidth / 2) * sx, (cz - v.slotDepth / 2) * sz, (cx + v.slotWidth / 2) * sx, (cz + v.slotDepth / 2) * sz];
+        rectangle(context, slot, '#18191b');
+      }
+    }
+    const front = product.baseOffsetZ + product.cabinet[1] / 2, back = front - product.cabinet[1];
+    for (const cx of [-103, 103]) rectangle(context, [(cx - 17) * sx, front * sz, (cx + 17) * sx, d / 2], '#bcbabc');
+    for (const cx of [29, 64]) rectangle(context, [(cx - 6) * sx, -d / 2, (cx + 6) * sx, back * sz], '#85383c');
+  } else if (terminalDepth > 0) {
+    const spacing = model === 'linton-85' ? .05 : .026;
+    for (const cx of [-spacing, spacing]) rectangle(context, [(cx - .027) * w, z, (cx + .027) * w, z + terminalDepth], '#999182');
     rectangle(context, [-.46 * w, d * .465, .46 * w, d * .492], item.grilleOn === false ? '#51443a' : '#373531');
   } else if (item.type === 'speaker') {
     panel(0, 0, .83, .93, .12, '#55575a');
@@ -264,17 +291,36 @@ function drawFurniture(context, item, active, warning, scale) {
       context.fill();
       context.strokeStyle = accent; context.lineWidth = .85 / scale; context.stroke();
     }
-    if (model === 'tolomeo-micro') {
-      context.beginPath();
-      context.moveTo(-w * .31, 0); context.lineTo(-w * .44, 0); context.lineTo(w * .36, .035 * d);
-      context.strokeStyle = accent; context.lineWidth = Math.max(w * .027, 1.4 / scale); context.stroke();
-    }
     if (model === 'reading-arm') {
       context.beginPath();
       context.moveTo(-w * .241, 0); context.lineTo(w * .315, 0);
       context.strokeStyle = accent; context.lineWidth = Math.max(w * .02, 1.4 / scale); context.stroke();
     }
-    if (model === 'isjakt') {
+    if (model === 'tolomeo') {
+      const { pivotX, elbowX, lipX, shade: [diameter], tilt, tube } = product.pose;
+      const sx = w / product.size[0], sz = d / product.size[1];
+      context.beginPath();
+      context.moveTo(pivotX * sx, 0); context.lineTo(elbowX * sx, 0); context.lineTo(lipX * sx, 0);
+      context.strokeStyle = accent; context.lineWidth = Math.max(tube * sz, 1.4 / scale); context.stroke();
+      head(lipX * sx, diameter * Math.cos(tilt) * sx / 2, diameter * sz / 2);
+    } else if (model === 'tizio') {
+      const [width, depth] = product.size, { elbowX, headX, head: [headLength, headWidth] } = product.pose;
+      const dx = product.baseOffsetX - elbowX, dy = product.pose.pivotHeight - product.pose.elbowY;
+      const ballastX = product.baseOffsetX + .211 * width * dx / Math.hypot(dx, dy);
+      context.beginPath();
+      for (const side of [-1, 1]) {
+        context.moveTo(ballastX / width * w, side * d * .403);
+        context.lineTo(elbowX / width * w, side * d * .403);
+        context.moveTo(-w * .483, side * d * .335);
+        context.lineTo(headX / width * w, side * d * .335);
+      }
+      context.strokeStyle = '#353637'; context.lineWidth = Math.max(.032 * d, .8 / scale); context.stroke();
+      panel(-.489, 0, .022, .69, .011, '#494a4b');
+      panel(ballastX / width, 0, .032, .82, .012, '#494a4b');
+      panel((headX + .12 * headLength) / width, 0, headLength / width, headWidth / depth, .009, '#353638');
+      rectangle(context, [(headX + .50 * headLength) / width * w, -d * .24,
+        (headX + .60 * headLength) / width * w, d * .24], lit ? '#ffda96' : '#797a78');
+    } else if (model === 'isjakt') {
       const { upper, reading } = product.heads;
       const sx = w / product.size[0], sz = d / product.size[1];
       context.beginPath();
@@ -284,9 +330,9 @@ function drawFurniture(context, item, active, warning, scale) {
       head(reading.x * sx, reading.diameter * sx / 2, reading.diameter * sz / 2 * Math.cos(reading.tilt * Math.PI / 180));
       head(upper.x * sx, upper.diameter * sx / 2, upper.diameter * sz / 2);
     } else {
-      const radius = model === 'ilio' ? .15 : model === 'tolomeo-micro' ? .112 : model === 'reading-arm' ? .185 : .31;
-      const arm = model === 'tolomeo-micro' ? .37 : model === 'reading-arm' ? .315 : 0;
-      head(arm * w, w * radius, d * (model === 'tolomeo-micro' ? .34 : model === 'reading-arm' ? .36 : radius));
+      const radius = model === 'ilio' ? .15 : model === 'reading-arm' ? .185 : .31;
+      const arm = model === 'reading-arm' ? .315 : 0;
+      head(arm * w, w * radius, d * (model === 'reading-arm' ? .36 : radius));
     }
   } else if (item.type === 'robot') {
     rectangle(context, [x + .05 * w, z + .07 * d, -x - .05 * w, z + .48 * d], detail);
@@ -316,7 +362,9 @@ function drawFurniture(context, item, active, warning, scale) {
     context.lineWidth = 1 / scale;
     context.setLineDash([3 / scale, 3 / scale]);
     const gap = 5 / scale;
-    context.strokeRect(x - gap, z - gap, w + gap * 2, d + gap * 2);
+    if (product?.shape === 'round') {
+      context.beginPath(); context.ellipse(0, 0, w / 2 + gap, d / 2 + gap, 0, 0, Math.PI * 2); context.stroke();
+    } else context.strokeRect(x - gap, z - gap, w + gap * 2, d + gap * 2);
   }
   context.restore();
 }

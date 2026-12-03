@@ -391,6 +391,10 @@ export function mountPreview(viewport, onWalkStatus, onWalkReady, onPickRoom) {
       if (!canStand(eye.position.x, eye.position.z) && jump(roomId)) return;
       orient();
     },
+    setDaylightBrightness(percent) {
+      lighting.setDaylightBrightness(percent / 100);
+      requestRender();
+    },
     shiftView(factor) {
       const offset = orbit.position.clone().sub(controls.target);
       offset.setLength(THREE.MathUtils.clamp(offset.length() / factor, controls.minDistance, controls.maxDistance));

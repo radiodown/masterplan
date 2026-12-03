@@ -21,7 +21,7 @@ function frontBadge(ctx) {
   ctx.fillText('W H A R F E D A L E', 128, 139, 231);
 }
 
-function rearPlate(ctx) {
+function dentonPlate(ctx) {
   const brass = ctx.createLinearGradient(0, 0, 640, 430);
   brass.addColorStop(0, '#ebcc83');
   brass.addColorStop(.48, '#f1dda5');
@@ -59,14 +59,65 @@ function rearPlate(ctx) {
   }
 }
 
-export function dentonArtwork(kind) {
+function lintonPlate(ctx) {
+  const gold = ctx.createLinearGradient(0, 0, 400, 640);
+  gold.addColorStop(0, '#d4b67b');
+  gold.addColorStop(.52, '#e9d29b');
+  gold.addColorStop(1, '#bea06a');
+  ctx.fillStyle = gold;
+  ctx.fillRect(0, 0, 400, 640);
+  ctx.strokeStyle = '#78613e';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 388, 628, 15);
+  ctx.stroke();
+
+  // 뒷면 기념 명판의 유니언 잭 모티프와 모델명.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(48, 31, 304, 79);
+  ctx.clip();
+  ctx.fillStyle = '#302c26';
+  ctx.fillRect(48, 31, 304, 79);
+  ctx.beginPath();
+  ctx.moveTo(48, 31); ctx.lineTo(200, 113); ctx.lineTo(352, 31);
+  ctx.strokeStyle = '#ead29d'; ctx.lineWidth = 22; ctx.stroke();
+  ctx.strokeStyle = '#833e34'; ctx.lineWidth = 8; ctx.stroke();
+  ctx.fillStyle = '#ead29d'; ctx.fillRect(175, 31, 50, 79);
+  ctx.fillStyle = '#833e34'; ctx.fillRect(185, 31, 30, 79);
+  ctx.restore();
+  ctx.fillStyle = '#824435';
+  ctx.fillRect(48, 112, 304, 32);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5dfae';
+  ctx.font = '19px Georgia, serif';
+  ctx.fillText('A N N I V E R S A R Y', 200, 135);
+  ctx.fillStyle = '#392f24';
+  ctx.save();
+  ctx.translate(200, 233); ctx.scale(1.8, 1);
+  ctx.font = '108px Arial, sans-serif';
+  ctx.fillText('85', 0, 0);
+  ctx.restore();
+  ctx.font = 'bold italic 49px Georgia, serif';
+  ctx.fillText('Wharfedale', 200, 340, 325);
+  ctx.font = '14px Georgia, serif';
+  ctx.fillText('Loudspeaker manufacturers since 1932', 200, 367);
+  ctx.font = '72px Arial, sans-serif';
+  ctx.fillText('LINTON', 200, 479);
+}
+
+const artwork = {
+  wharfedaleBadge: [256, 152, frontBadge],
+  dentonPlate: [640, 640, dentonPlate],
+  lintonPlate: [400, 640, lintonPlate],
+};
+
+export function wharfedaleArtwork(kind) {
   if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas'), badge = kind === 'wharfedaleBadge';
-  canvas.width = badge ? 256 : 640;
-  canvas.height = badge ? 152 : 640;
-  const ctx = canvas.getContext('2d');
-  if (badge) frontBadge(ctx);
-  else rearPlate(ctx);
+  const canvas = document.createElement('canvas'), [width, height, draw] = artwork[kind];
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'));
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;

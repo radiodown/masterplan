@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { mountPreview } from './previewScene.js';
 
-export default function Preview({ scene, mode, room, items, selected, height, fov, setUnavailable, setWalkStatus, walkReady, setWalkReady, onPickRoom }) {
+export default function Preview({ scene, mode, room, items, selected, height, fov, daylightBrightness, setUnavailable, setWalkStatus, walkReady, setWalkReady, onPickRoom }) {
   const viewport = useRef(null);
   useLayoutEffect(() => {
     setWalkReady(false);
@@ -22,6 +22,9 @@ export default function Preview({ scene, mode, room, items, selected, height, fo
   useEffect(() => {
     scene.current?.setEye(height, fov);
   }, [scene, height, fov]);
+  useEffect(() => {
+    scene.current?.setDaylightBrightness(daylightBrightness);
+  }, [scene, daylightBrightness]);
   useEffect(() => {
     scene.current?.setMode(mode, room);
   }, [scene, mode, room]);
