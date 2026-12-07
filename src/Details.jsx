@@ -107,7 +107,7 @@ function paymentGroup(orderKey, title, items) {
   };
 }
 
-export function Schedule({ plan, summary, commit, editExpense, removeExpense, toggleHomeItem }) {
+export function Schedule({ plan, summary, commit, editExpense, removeExpense }) {
   const [filter, setFilter] = useState('all');
   const [openCalculation, setOpenCalculation] = useState(null);
   const [editingOrder, setEditingOrder] = useState(false);
@@ -132,9 +132,6 @@ export function Schedule({ plan, summary, commit, editExpense, removeExpense, to
     { id: 'interest', title: '예상 중도금 이자', category: 'other', date: MOVE_IN, amount: summary.interestPayment,
       paid: plan.paidInterimInterestWon != null },
     ...expenseRows.filter(({ id }) => !groupedFeeIds.has(id)),
-    ...summary.homeItems.filter(({ amount }) => amount !== null).map((item) => ({
-      ...item, title: item.name, category: 'expense', isExpense: true, homeItem: item, orderKey: `home:${item.id}`,
-    })),
   ].map((row) => ({ ...row, orderKey: row.orderKey ?? row.id }));
   if (groupedFees.length > 0) {
     rows.push(paymentGroup(feeGroupKey, '인지세·보증료', groupedFees));
@@ -169,10 +166,6 @@ export function Schedule({ plan, summary, commit, editExpense, removeExpense, to
 
   function togglePaid(row, paid) {
     const { id } = row;
-    if (row.homeItem) {
-      toggleHomeItem(row.homeItem);
-      return;
-    }
     if (row.isExpense) {
       const paidAmountWon = id === HOUSING_BOND_EXPENSE_ID && row.amountWon === null
         ? { paidAmountWon: paid ? null : summary.bondEstimate.customerCostWon }

@@ -26,7 +26,7 @@ test('티지오는 한 항목에서 크기를 바꾸며 회전된 상판의 받�
   assert.equal(tizioSizePatch(copy, 'A009010').name, '티지오 클래식 데스크 램프 복사');
 });
 
-test('세 티지오의 원형 받침과 광원은 각 규격에 맞으며 크기를 바꾼 뒤에도 전원은 독립적이다', t => {
+test('티지오의 원형 받침과 광원은 각 규격에 맞으며 모델을 바꾼 뒤에도 전원은 독립적이다', t => {
   const furniture = makeFurniture({ capabilities: { maxFragmentUniforms: 256 } });
   t.after(() => furniture.dispose());
   let item = { id: 'tizio', ...modelPatch(tizioDefaultId), x: 5900, z: 12500, rotation: 90 };

@@ -1,18 +1,41 @@
 :root {
   color-scheme: light dark;
-  --theme-dark-background: #141b17;
-  --theme-dark-surface: #1c2720;
-  --theme-dark-text: #e7eee8;
-  --theme-dark-muted: #abbdb0;
-  --theme-dark-border: #394b40;
-  --theme-dark-accent: #9dd5b4;
-  --theme-dark-selected: #2c4436;
-  --theme-dark-error: #ffae9c;
-  --theme-dark-error-surface: #402a26;
+  font-family: Inter, "Segoe UI", Pretendard, "Malgun Gothic", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --workspace: light-dark(#f5f6f8, #181818);
+  --sidebar: light-dark(#fafafa, #202020);
+  --surface: light-dark(#ffffff, #252526);
+  --surface-soft: light-dark(#f2f4f6, #2b2d30);
+  --input: light-dark(#ffffff, #303031);
+  --ink: light-dark(#202327, #e7e7e7);
+  --muted: light-dark(#5e6670, #acb2ba);
+  --border: light-dark(#dadde2, #3a3c40);
+  --accent: light-dark(#075da8, #75baff);
+  --accent-soft: light-dark(#e4effc, #233951);
+  --border-accent: light-dark(#9dbde0, #486a8f);
+  --action: light-dark(#0969b6, #0866ad);
+  --action-hover: light-dark(#065a9f, #0872bf);
+  --on-action: #ffffff;
+  --focus: light-dark(#0078d4, #69b9ff);
+  --success: light-dark(#17694e, #84d5b2);
+  --success-surface: light-dark(#e7f4ee, #1e382e);
+  --error: light-dark(#aa392d, #ffa99d);
+  --error-surface: light-dark(#fff0ed, #462b29);
+  --rail: light-dark(#dde3ea, #42484f);
+  --shadow: light-dark(#17253616, #0005);
+  --scrim: light-dark(#14192366, #0009);
+  --panel-radius: 6px;
+  --mono: Consolas, "SFMono-Regular", "Liberation Mono", "Malgun Gothic", monospace;
+  color: var(--ink);
+  background: var(--workspace);
+  accent-color: var(--action);
 }
 
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+::selection { background: var(--accent-soft); color: var(--ink); }
 
 .theme-toggle {
   display: inline-grid;
@@ -22,13 +45,12 @@
   height: 34px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 4px;
   background: transparent;
   color: var(--muted);
 }
 
 .theme-toggle:hover {
-  border-color: var(--theme-toggle-border);
-  background: var(--theme-toggle-hover);
-  color: var(--theme-toggle-accent);
+  background: var(--surface-soft);
+  color: var(--ink);
 }

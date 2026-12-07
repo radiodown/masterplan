@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Check, ChevronDown, CircleAlert, Copy,
-  Eraser, Expand, Eye, Grip, House, Layers, List, LocateFixed, Minus, Pencil, Plus, Power, Redo2, RotateCcw, RotateCw, Scan, Trash2, Undo2,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Building2, Check, ChevronDown, CircleAlert, Copy,
+  Eraser, Expand, Eye, Grip, Layers, List, LocateFixed, Minus, Pencil, Plus, Power, Redo2, RotateCcw, RotateCw, Scan, Trash2, Undo2,
 } from 'lucide-react';
 import { architecturalDrawing, dishwasherBayPose, interiorCeilingHeight, measureRoom, roomName, rooms } from '../floorPlan84b.js';
 import { PlanCanvas } from './PlanCanvas.jsx';
@@ -84,7 +84,7 @@ function Inspector({ item, items, commit, duplicate, remove }) {
   const candidates = listedProductEntries.filter(([, candidate]) => candidate.type === item.type);
   const isOnebody = product?.model === 'bespoke-onebody';
   const catalogId = isOnebody ? onebodyColorOptions[0].id : product?.catalogId ?? item.productId;
-  const productDetail = isRoundRug ? rugToneOf(item).label : product?.columns ? 'BESPOKE 키친핏' : item.productId;
+  const productDetail = isRoundRug ? rugToneOf(item).label : product?.columns ? 'BESPOKE 키친핏' : product?.sku ?? item.productId;
   const currentIsListed = candidates.some(([id]) => id === catalogId);
   const customDimensions = product && ['width', 'depth', 'height'].some((key, index) => item[key] !== product.size[index]);
   const bayExcess = item.type === 'fridge' && [item.width, item.depth, item.height].map((size, index) => Math.max(0, size - fridgeBaySize[index]));
@@ -119,7 +119,7 @@ function Inspector({ item, items, commit, duplicate, remove }) {
           ...(product?.removableGrille && { grilleOn: undefined }),
         })}>
           {!currentIsListed && <option value="" disabled>제품 선택</option>}
-          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.catalogName ?? candidate.name} · {id === roundRugId ? `Ø${mm(candidate.size[0])} mm` : candidate.columns ? candidate.finish : id}</option>)}
+          {candidates.map(([id, candidate]) => <option key={id} value={id}>{candidate.catalogName ?? candidate.name} · {id === roundRugId ? `Ø${mm(candidate.size[0])} mm` : candidate.columns ? candidate.finish : candidate.sku ?? id}</option>)}
         </select>
       </label>}
       {isOnebody && <WasherColorSelect value={item.productId} onChange={productId => commit({
@@ -479,7 +479,7 @@ function App() {
   return <>
     <header className="studio-header">
       <div className="studio-header-inner">
-        <span className="studio-brand"><span><House size={19} aria-hidden="true" /></span> 포레스트 플랜</span>
+        <span className="studio-brand"><span><Building2 size={20} aria-hidden="true" /></span> 포레스트 플랜</span>
         <a href={params.get('finish') === 'basic' ? '/?finish=basic#floorPlan' : '/#floorPlan'}><ArrowLeft size={16} aria-hidden="true" /> 3D 평면으로</a>
         <span className={`studio-save ${saveError ? 'error' : ''}`} role="status">
           {saveError ? <><CircleAlert size={16} aria-hidden="true" /> 브라우저 저장을 확인해 주세요</> : <><Check size={16} aria-hidden="true" /> 이 브라우저에 자동 저장</>}

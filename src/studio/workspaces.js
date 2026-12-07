@@ -1,9 +1,12 @@
 import { defaultLayout, loadLayout, restoreSavedItems } from './layout.js';
+import { tizioClassicId, tizioClassicLedId, tizioProducts } from './tizioSizes.js';
 
 // 배치안: 집 전체 가구 배치 한 벌. 여러 배치안을 탭처럼 오가며 각자 편집하고, 실행 취소 기록도 따로 둔다.
 export const workspaceStorageKey = 'forest-plan.84b.studio.workspaces.v1';
+const workspaceVersion = 2;
 const historyLimit = 40;
 export const nameLimit = 30;
+const defaultTizio = defaultLayout.find(({ productId }) => productId === tizioClassicLedId);
 
 export const templates = {
   blank: { name: '빈 집', summary: '가구 없이 빈 집에서 시작해요.' },
@@ -93,12 +96,22 @@ function fromSpaces(list, activeId, error = false) {
   return { spaces, order: list.map(space => space.id), activeId: spaces[activeId] ? activeId : list[0].id, edited: false, error };
 }
 
+function upgradeDefaultTizio(items) {
+  const previous = items.find(({ id, productId }) => id === defaultTizio.id && productId === tizioClassicId);
+  if (!previous) return items;
+  return items.map(item => item === previous ? {
+    ...item, productId: tizioClassicLedId,
+    name: item.name === tizioProducts[tizioClassicId].name ? defaultTizio.name : item.name,
+  } : item);
+}
+
 // 처음 열면 기존 단일 배치를 '내 배치'로 옮긴다.
 function firstBook() {
   let items = defaultLayout, error = false;
   try { items = loadLayout(); } catch { error = true; }
-  const mine = makeSpace('내 배치', items, 'mine');
-  return fromSpaces([mine], mine.id, error);
+  const updatedItems = upgradeDefaultTizio(items);
+  const mine = makeSpace('내 배치', updatedItems, 'mine');
+  return { ...fromSpaces([mine], mine.id, error), edited: !error && updatedItems !== items };
 }
 
 export function loadWorkspaces() {
@@ -109,15 +122,20 @@ export function loadWorkspaces() {
     if (!Array.isArray(data?.spaces) || !data.spaces.length) throw new Error('배치안이 없습니다.');
     // 예전에 자동으로 만든 탭을 정리하되 이름을 바꾸거나 복제한 배치는 보존한다.
     const spaces = data.spaces.filter(space => !(space?.template === 'library' && space.name === '서재형 거실'));
+    const primaryId = (spaces.find(space => space?.template === 'mine') ?? spaces[0])?.id;
+    let upgraded = false;
     const ids = new Set();
     const list = spaces.map(({ id, name, template, items }) => {
       if (typeof id !== 'string' || ids.has(id) || typeof name !== 'string' || !name.trim()) throw new Error('배치안 형식이 올바르지 않습니다.');
       ids.add(id);
+      const restored = restoreSavedItems(items);
+      const updatedItems = !(data.version >= workspaceVersion) && id === primaryId ? upgradeDefaultTizio(restored) : restored;
+      upgraded ||= updatedItems !== restored;
       return { id, name: name.slice(0, nameLimit), template: typeof template === 'string' ? template : undefined,
-        items: restoreSavedItems(items), past: [], future: [] };
+        items: updatedItems, past: [], future: [] };
     });
     const book = list.length ? fromSpaces(list, data.activeId) : firstBook();
-    return { ...book, edited: !book.error && spaces.length !== data.spaces.length };
+    return { ...book, edited: !book.error && (upgraded || book.edited || spaces.length !== data.spaces.length) };
   } catch {
     return { ...firstBook(), error: true };
   }
@@ -131,6 +149,7 @@ export function loadFloorPlanSpace() {
 
 export function saveWorkspaces(book) {
   localStorage.setItem(workspaceStorageKey, JSON.stringify({
+    version: workspaceVersion,
     activeId: book.activeId,
     spaces: book.order.map(id => {
       const { name, template, items } = book.spaces[id];

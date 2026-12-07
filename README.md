@@ -15,6 +15,14 @@ npm run dev
 
 `npm test`로 계산을 검증할 수 있습니다. `npm run build` 후 `npm start`를 실행하면 빌드된 웹 앱이 [127.0.0.1:4174](http://127.0.0.1:4174)에서 제공됩니다. 변경 사항은 이 컴퓨터의 `.data/plan.json`에 저장됩니다.
 
+## 집값 분석기
+
+**집값 분석기 → 지금 갱신**을 누르면 공개 실거래와 호가를 가져와 한국 시간 기준으로 `.data/market.json`에 일별 기록을 저장합니다. 같은 날 다시 갱신하면 그날 기록을 갱신합니다. 실거래는 11개 주택형별로 조회할 수 있습니다. 84A·84B·84C의 매물 수와 호가 중간값은 부톡의 공개 게시물을 전용면적으로 구분해 집계합니다. 분양가 대비 등락률은 거래와 같은 주택형·층 구간의 최초 모집공고 공급금액을 기준으로 계산합니다.
+
+## 호재 분석기
+
+**호재 분석기**에서 2026년 8월 1일 이후의 3호선 파주 연장, 조선대병원 파주 유치, GTX-A 삼성역 개통 관련 소식을 확인할 수 있습니다. 타임라인에는 84B 분양권의 계약일 기준 월별 실거래 중간값과 거래 건수가 한 달에 한 번씩 표시됩니다. 해제된 계약은 집계에서 제외합니다. **최신 기사 가져오기**는 Google 뉴스의 관련 기사 제목과 원문 링크를 조회합니다. 검토한 타임라인 항목은 `src/developmentTimeline.js`에서 관리합니다.
+
 ## 84B 내 집 편집기
 
 기존 앱의 **3D 평면 → 내 집 편집기**에서 별도 탭을 열거나 [개발용 편집기](http://127.0.0.1:5174/studio/)에 바로 접속합니다. 빌드한 앱에서도 같은 `/studio/` 경로를 사용합니다.
@@ -33,7 +41,7 @@ npm run dev
 - **아르떼미데 조명**에서 네시노·톨로메오 탁상등과 카스토레 25 펜던트를 배치합니다. 탁상등을 놓을 때는 현재 공간에서 선택한 가구의 상판을 먼저 사용합니다. 상판을 옮기거나 돌리면 그 위의 조명도 따라갑니다. 배치 상세에서 전원을 전환하고 펜던트가 천장에서 내려오는 길이를 조정할 수 있습니다. [가구·조명 10종 미리보기](docs/previews/84b-furniture-lighting.jpg)
 - **렉슨 미나 L**은 **가구 목록 → 조명**에서 추가합니다. 갓 지름은 140 mm, 높이는 170 mm, 받침 지름은 88 mm입니다. 실버 알루미늄 받침 뒷면에 USB-C 포트가 있고, 배치 상세에서 유백색 갓의 따뜻한 백색광을 켜고 끌 수 있습니다. [점등·소등 미리보기](docs/previews/84b-lexon-mina-l.jpg) · [GLB 모델](public/models/Lexon-Mina-L.glb) · [렉슨 제품 정보](https://lexon-design.com/kr/mina-l)
 - **톨로메오 데스크 램프**는 **마이크로 · 미디 · 미니 · 스탠다드** 중에서 고릅니다. 기본은 마이크로입니다. **가구 추가 → 조명**에서 크기를 고르거나 놓아 둔 램프의 **배치 상세 → 사이즈**를 바꿀 수 있습니다. 받침 중심과 조명 전원을 유지하며, 기본 자세의 높이는 각각 370, 500, 540, 645 mm입니다. GLB의 `Micro`, `Midi`, `Mini`, `Standard` 애니메이션으로도 같은 크기를 선택할 수 있습니다. [크기 비교 렌더](docs/previews/84b-artemide-tolomeo.jpg) · [GLB 파일](public/models/Artemide-Tolomeo.glb) · [Artemide 제품 정보](https://www.artemide.com/en/subfamily/1849546/tolomeo-table)
-- **티지오 데스크 램프**는 **가구 추가 → 조명**의 한 항목에서 **미니(Micro) · 35 · 클래식**을 고릅니다. 35가 기본이며, 배치 후에도 **배치 상세 → 사이즈**에서 받침 중심을 유지한 채 바꿀 수 있습니다. 기본 자세의 높이는 각각 430, 560, 660 mm입니다. GLB에서는 `Micro`, `35`, `Classic` 애니메이션으로 같은 세 규격을 선택합니다. [렌더 이미지](docs/previews/84b-artemide-tizio.jpg) · [GLB 파일](public/models/Artemide-Tizio.glb) · [Artemide 제품 정보](https://www.artemide.com/en/subfamily/18869/tizio)
+- **티지오 데스크 램프**는 **가구 추가 → 조명**의 한 항목에서 **미니(Micro) · 35 · 클래식 · 클래식 LED**를 고릅니다. 기본 배치에는 클래식 LED(A009210)가 들어 있습니다. 배치 상세의 사이즈 선택은 받침 중심을 유지하며, 클래식과 클래식 LED의 기본 자세 높이는 660 mm입니다. GLB에서는 `Micro`, `35`, `Classic` 애니메이션으로 세 가지 크기를 선택합니다. [렌더 이미지](docs/previews/84b-artemide-tizio.jpg) · [GLB 파일](public/models/Artemide-Tizio.glb) · [Artemide 제품 정보](https://www.artemide.com/en/product/modalProdotto?id=572435)
 - IKEA **이샥트 플로어스탠드·독서등**(904.597.15)은 높이 1,800 mm, 폭 500 mm, 받침 지름 240 mm의 바닥 조명입니다. 배치 상세에서 전원을 켜면 큰 원반은 천장을, 작은 원반은 독서 자리를 비춥니다. [모델 미리보기](docs/previews/84b-isjakt.jpg) · [GLB 파일](public/models/IKEA-ISJAKT-904.597.15.glb) · [이케아 제품 정보](https://www.ikea.com/kr/ko/p/isjakt-led-floor-uplighter-reading-lamp-dimmable-nickel-plated-90459715/)
 - **와피데일 덴톤 85 월넛**은 한 통씩 선반이나 상판에 놓고 복제할 수 있습니다. 가로 240 × 깊이 287 × 높이 340 mm이며 깊이에 후면 단자 12 mm가 포함됩니다. 배치 상세의 **전면 그릴**에서 장착·분리를 선택할 수 있습니다. [모델 미리보기](docs/previews/84b-denton-85-walnut.jpg) · [GLB 파일](public/models/Wharfedale-Denton-85-Walnut.glb) · [Wharfedale 제품 정보](https://www.wharfedale.co.uk/products/denton-85?variant=49337350586716)
 - **와피데일 린톤 85 월넛**은 가구 목록의 **가전**에서 전용 받침대를 장착한 한 통씩 추가합니다. 가로 300 × 깊이 360 × 높이 1,002 mm입니다. **배치 상세 → 전용 받침대 → 분리**를 선택하면 높이 565 mm의 본체를 선반이나 상판에 올릴 수 있습니다. **전면 그릴**도 따로 분리해 세 유닛을 볼 수 있습니다. [모델 미리보기](docs/previews/84b-linton-85-walnut.jpg) · [GLB 파일](public/models/Wharfedale-Linton-85-Walnut.glb) · [스피커 사양](https://www.wharfedale.co.uk/products/linton?variant=49337422381404) · [받침대 사양](https://www.wharfedale.audio/produkte/stands/linton-stand)

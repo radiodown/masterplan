@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { CalendarDays, Coins, Landmark, Pencil, PiggyBank, Plus, Wallet } from 'lucide-react';
 import { PURCHASE_PRICE } from '../shared/project.js';
 import { AmountSlider } from './AmountSlider.jsx';
 import { Money, RowActions, UnitField, dateLabel } from './ui.jsx';
@@ -29,18 +29,22 @@ function FundingGauge({ summary }) {
     { id: 'shortfall', label: '입주 전 부족한 현금', amount: earlyFunding, tone: 'shortfall' },
     { id: 'closing', label: privateForClosing > 0 ? '입주일 부족 금액' : '입주 시 필요 주담대', amount: closingGap, tone: 'uncovered' },
   ].map((segment) => ({ ...segment, share: share(segment.amount) }));
-  return <section className="funding-gauge" aria-label="전체 필요 금액" style={{ '--purchase-share': `${share(PURCHASE_PRICE)}%` }}>
-    <header className="gauge-heading">
+  return <>
+    <section className="funding-summary panel" aria-labelledby="funding-title" style={{ '--purchase-share': `${share(PURCHASE_PRICE)}%` }}>
+      <h2 id="funding-title"><Wallet size={17} aria-hidden="true" />전체 필요 금액</h2>
       <Money value={totalExpense} className="gauge-amount" />
-      <div className="gauge-progress"><strong>{displayedProgress}<small>%</small></strong></div>
-    </header>
-    <dl className="funding-costs" aria-label="전체 필요 금액 구성">
-      <div><dt>분양대금</dt><dd><Money value={PURCHASE_PRICE} /><small>{share(PURCHASE_PRICE).toFixed(1)}%</small></dd></div>
-      <div><dt>기타 비용</dt><dd><Money value={extraExpense} /><small>{share(extraExpense).toFixed(1)}%</small></dd></div>
-    </dl>
-    <GaugeTrack {...{ fill, segments, progress }} label="전체 필요 금액 대비 확보율" className="funding-track" />
-    <div className="gauge-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
-    <dl className="gauge-legend funding-legend">
+      <dl className="funding-costs" aria-label="전체 필요 금액 구성">
+        <div><dt>분양대금</dt><dd><Money value={PURCHASE_PRICE} /><small>{share(PURCHASE_PRICE).toFixed(1)}%</small></dd></div>
+        <div><dt>기타 비용</dt><dd><Money value={extraExpense} /><small>{share(extraExpense).toFixed(1)}%</small></dd></div>
+      </dl>
+      <div className="funding-progress"><span>자금 확보율</span><strong>{displayedProgress}<small>%</small></strong></div>
+      <GaugeTrack {...{ fill, segments, progress }} label="전체 필요 금액 대비 확보율" className="funding-track" />
+      <div className="gauge-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+      {earlyFunding > 0 && <p className="gauge-note gauge-shortfall-label">
+        {dateLabel(summary.firstShortfall)}부터 입주 전 현금 <Money value={earlyFunding} /> 필요
+      </p>}
+    </section>
+    <dl className="gauge-legend funding-legend panel" aria-label="자금 구성">
       {sources.map(({ id, label, amount, tone }) => <div key={id}>
         <dt><i className={`dot-${tone}`} aria-hidden="true" />{label}</dt><dd><Money value={amount} /></dd>
       </div>)}
@@ -51,16 +55,13 @@ function FundingGauge({ summary }) {
         </dd>
       </div>
     </dl>
-    {earlyFunding > 0 && <p className="gauge-note gauge-shortfall-label">
-      {dateLabel(summary.firstShortfall)}부터 입주 전 현금 <Money value={earlyFunding} /> 필요
-    </p>}
-  </section>;
+  </>;
 }
 
 function AssetsPane({ plan, summary, editAsset, removeAsset }) {
   return <section className="plan-pane assets-pane" aria-labelledby="assets-title">
     <div className="pane-heading">
-      <div><h2 id="assets-title">보유자산</h2><p>{dateLabel(plan.asOf)} 기준</p></div>
+      <div><h2 id="assets-title"><Coins size={17} aria-hidden="true" />보유자산</h2><p>{dateLabel(plan.asOf)} 기준</p></div>
       <button className="button subtle" type="button" onClick={() => editAsset()}><Plus size={16} /> 자산 추가</button>
     </div>
     {plan.assets.length === 0 ? <p className="pane-empty">예금, 적금 등 입주에 사용할 자산을 추가하세요.</p> : <>
@@ -100,7 +101,7 @@ function SavingsPane({ plan, summary, commit }) {
 
   const sliderAmount = Math.min(SAVINGS_SLIDER_MAX, Math.round(plan.savings.amount / SAVINGS_SLIDER_STEP) * SAVINGS_SLIDER_STEP);
   return <section className="plan-pane savings-pane" aria-labelledby="savings-title">
-    <div className="pane-heading plan-control-heading"><h2 id="savings-title">월 저축</h2>
+    <div className="pane-heading plan-control-heading"><h2 id="savings-title"><PiggyBank size={17} aria-hidden="true" />월 저축</h2>
       <p>입주일까지 {summary.savingsCount}회 · <Money value={summary.savings} /></p>
     </div>
     <AmountSlider caption="월 저축액" label="월 저축액 빠른 조정" value={sliderAmount} readout={plan.savings.amount}
@@ -147,7 +148,7 @@ function PrepaymentsPane({ plan, summary, commit, editPrepayment, removePrepayme
   }
 
   return <section className="plan-pane prepayments-pane" aria-labelledby="prepayments-title">
-    <div className="pane-heading plan-control-heading"><h2 id="prepayments-title">중도금 조기상환</h2>
+    <div className="pane-heading plan-control-heading"><h2 id="prepayments-title"><Landmark size={17} aria-hidden="true" />중도금 조기상환</h2>
       {orderedPayments.length > 0 && <p>상환 계획 합계 <Money value={prepaymentTotal} /></p>}
     </div>
     {slider.limit > 0 && <AmountSlider id="prepayment-slider" caption="1차부터 순서대로 추가 상환" label="1차부터 순서대로 추가 상환"
@@ -174,6 +175,11 @@ function PrepaymentsPane({ plan, summary, commit, editPrepayment, removePrepayme
 export function Overview({ model, commit, editAsset, removeAsset, editPrepayment, removePrepayment }) {
   const { plan, summary } = model;
   return <>
+    <div className="page-heading overview-heading">
+      <div><h1>입주 자금 개요</h1><p>운정 아이파크 포레스트 · 84B</p></div>
+      <span className="overview-date"><CalendarDays size={14} aria-hidden="true" />
+        <time dateTime={plan.asOf}>{dateLabel(plan.asOf)}</time> 기준</span>
+    </div>
     <FundingGauge summary={summary} />
     <section className="plan-controls overview-controls" aria-label="자금 계획 조정">
       <SavingsPane {...{ plan, summary, commit }} />

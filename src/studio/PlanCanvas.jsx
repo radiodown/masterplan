@@ -155,7 +155,7 @@ function drawFurniture(context, item, active, warning, scale) {
   const x = -w / 2, z = -d / 2;
   const product = productOf(item), model = product?.model;
   const terminalDepth = product?.removableGrille ? d * (1 - product.cabinet[1] / product.size[1]) : 0;
-  const accent = warning ? '#a6402d' : active ? '#2d604f' : '#414d43';
+  const accent = warning ? '#a6402d' : active ? '#075da8' : '#414d43';
   context.save();
   context.translate(item.x / 1000, item.z / 1000);
   context.rotate(item.rotation * Math.PI / 180);
@@ -454,7 +454,7 @@ function draw(canvas, { width, height, scale, left, top }, items, selectedId, ro
       pattern.setTransform(new DOMMatrix(floor === 'plank' ? [0, sx, sy, 0, 0, 0] : [sx, 0, 0, sy, x, z]));
     }
     polygon(context, room.boundary, pattern || color, '#b8b8a0');
-    if (room.id === roomId) polygon(context, room.boundary, '#6caa8230', '#638a70');
+    if (room.id === roomId) polygon(context, room.boundary, '#0078d426', '#1768a5');
   }
   polygon(context, bathServiceBoundary, '#7f8d88');
   for (const rect of [...interiorWalls, ...perimeterWalls]) rectangle(context, rect, '#516156');

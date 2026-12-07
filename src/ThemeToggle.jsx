@@ -14,7 +14,7 @@ function getTheme() {
 }
 
 function syncTheme() {
-  themeColor.content = getTheme() === 'dark' ? '#141b17' : initialColor;
+  themeColor.content = getTheme() === 'dark' ? '#202020' : initialColor;
   for (const listener of listeners) listener();
 }
 

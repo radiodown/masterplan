@@ -166,27 +166,25 @@ test('부대비용은 납부일에 따라 입주 전 자금과 입주 시 예산
   assert.equal(paid.totalExpense, result.totalExpense);
 });
 
-test('가구·가전은 구입일과 구매 상태에 따라 입주 자금에 한 번만 반영한다', () => {
+test('가구·가전 구매 예산은 구매일과 완료 여부에 관계없이 입주 자금과 독립적이다', () => {
   const draft = plan();
   delete draft.homeItems;
-  const baseline = calculatePlan(draft);
-  assert.equal(baseline.homeItems.length, 6);
-  assert.ok(baseline.homeItems.every(({ amount }) => amount === null));
+  const { homeItems: defaults, ...baseline } = calculatePlan(draft);
+  assert.equal(defaults.length, 6);
+  assert.ok(defaults.every(({ amount }) => amount === null));
 
-  draft.homeItems = [
-    { id: 'refrigerator', name: '냉장고', category: 'appliance', date: '2028-11-01', amountWon: 1_205_000, paid: false },
-    { id: 'bed', name: '침대', category: 'furniture', date: MOVE_IN, amountWon: 700_000, paid: false },
+  const purchases = [
+    { id: 'refrigerator', name: '냉장고', category: 'appliance', date: '2028-11-01', amountWon: 1_205_000 },
+    { id: 'bed', name: '침대', category: 'furniture', date: MOVE_IN, amountWon: 700_000 },
+    { id: 'sofa', name: '소파', category: 'furniture', date: '2028-12-08', amountWon: 450_000 },
   ];
-  const planned = calculatePlan(draft);
-  near(planned.totalExpense - baseline.totalExpense, 190.5);
-  near(planned.earlyFunding - baseline.earlyFunding, 120.5);
-  near(planned.settlement - baseline.settlement, 70);
-
-  draft.homeItems[1].paid = true;
-  const paid = calculatePlan(draft);
-  near(paid.paidAmount - baseline.paidAmount, 70);
-  near(paid.settlement, baseline.settlement);
-  near(paid.totalExpense, planned.totalExpense);
+  for (const paid of [false, true]) {
+    draft.homeItems = purchases.map(item => ({ ...item, paid }));
+    const { homeItems, ...housing } = calculatePlan(draft);
+    assert.deepEqual(housing, baseline);
+    assert.deepEqual(homeItems.map(item => item.amount), [120.5, 70, 45]);
+    assert.ok(homeItems.every(item => item.paid === paid));
+  }
   draft.homeItems = [];
   assert.equal(calculatePlan(draft).homeItems.length, 0);
 });

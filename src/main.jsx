@@ -1,31 +1,18 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Armchair, Box, Building2, CalendarDays, ChartNoAxesCombined, CircleCheck, Cloud, CloudOff, Landmark, LayoutDashboard } from 'lucide-react';
 import { calculatePlan } from '../shared/calculate.js';
 import { DEFAULT_EXPENSES, DEFAULT_HOME_ITEMS, HOME_ITEM_CATEGORIES, HOUSING_BOND_EXPENSE_ID, LAST_PREPAYMENT_DATE, MOVE_IN, TRANCHES } from '../shared/project.js';
 import { Overview } from './Overview.jsx';
 import { Interest, Schedule } from './Details.jsx';
 import { Repayment } from './Repayment.jsx';
 import { HomeItems } from './HomeItems.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
+import { getPage, WorkspaceHeader } from './WorkspaceHeader.jsx';
 import { Dialog, Money, SelectField, UnitField, longDate } from './ui.jsx';
 import './styles.css';
 
 const FloorPlan = lazy(() => import('./FloorPlan.jsx'));
-
-const pages = {
-  overview: { label: '개요', icon: LayoutDashboard },
-  schedule: { label: '납부 일정', icon: CalendarDays },
-  interest: { label: '중도금 이자', icon: ChartNoAxesCombined },
-  repayment: { label: '대출 상환', icon: Landmark },
-  furnishings: { label: '가구·가전', icon: Armchair },
-  floorPlan: { label: '3D 평면', icon: Box },
-};
-
-function getPage() {
-  const key = location.hash.slice(1);
-  return Object.hasOwn(pages, key) ? key : 'overview';
-}
+const Market = lazy(() => import('./Market.jsx'));
+const Developments = lazy(() => import('./Developments.jsx'));
 
 async function requestPlan(plan) {
   const options = plan ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) } : {};
@@ -33,32 +20,6 @@ async function requestPlan(plan) {
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) throw new Error(data?.error || '저장 서버에 연결할 수 없습니다.');
   return data;
-}
-
-function Header({ page, saveState, retrySave }) {
-  const states = {
-    initial: { label: '로컬 저장', icon: Cloud }, saving: { label: '저장 중', icon: Cloud },
-    saved: { label: '저장 완료', icon: CircleCheck }, error: { label: '저장 재시도', icon: CloudOff },
-  };
-  const { label, icon: SaveIcon } = states[saveState];
-  return <header className="topbar"><div className="topbar-inner">
-    <a className="brand" href="#overview" aria-label="포레스트 플랜 개요">
-      <span className="brand-icon"><Building2 size={22} strokeWidth={1.8} aria-hidden="true" /></span>
-      <span>포레스트 플랜</span>
-    </a>
-    <nav className="nav" aria-label="프로젝트 메뉴">
-      {Object.entries(pages).map(([key, { label, icon: Icon }]) => <a href={`#${key}`} key={key} aria-current={page === key ? 'page' : undefined}>
-        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />{label}
-      </a>)}
-    </nav>
-    <div className="topbar-actions">
-      <div role="status">
-        {saveState === 'error' ? <button className="save-pill save-error" type="button" onClick={retrySave}><SaveIcon size={15} />{label}</button>
-          : <span className={`save-pill ${saveState}`}><SaveIcon size={15} aria-hidden="true" />{label}</span>}
-      </div>
-      <ThemeToggle />
-    </div>
-  </div></header>;
 }
 
 function replaceItem(items, item) {
@@ -125,10 +86,15 @@ function PlanDialog({ modal, plan, summary, commit, onClose }) {
       const amount = form.get('amount');
       const amountWon = amount === '' ? null : Math.round(Number(amount) * 10_000);
       const paid = Boolean(item?.paid && (isBond || amountWon !== null));
+      const name = String(form.get('name')).trim();
+      const model = String(form.get('model') ?? '').trim();
+      const quantity = Number(form.get('quantity') ?? 1);
+      const sameReference = item?.priceSource && name === item.name && model === item.model
+        && quantity === (item.quantity ?? 1) && amountWon === item.amountWon;
       commit((current) => ({ ...current, [expenseKey]: replaceItem(current[expenseKey] ?? expenseDefaults, {
-        id: item?.id ?? crypto.randomUUID(), name: String(form.get('name')).trim(), date: form.get('date'),
+        id: item?.id ?? crypto.randomUUID(), name, date: form.get('date'),
         amountWon, paid,
-        ...(isHomeItem && { category: form.get('category') }),
+        ...(isHomeItem && { category: form.get('category'), model, quantity, ...(sameReference && { priceSource: item.priceSource }) }),
         ...(paid && isBond && amountWon === null && { paidAmountWon: Math.round(item.amount * 10_000) }),
       }) }));
     }}>
@@ -137,9 +103,13 @@ function PlanDialog({ modal, plan, summary, commit, onClose }) {
     {isHomeItem && <SelectField label="구분" name="category" defaultValue={item?.category ?? modal.category ?? 'appliance'}>
       {Object.entries(HOME_ITEM_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
     </SelectField>}
+    {isHomeItem && <>
+      <label className="field"><span>모델·규격</span><input name="model" defaultValue={item?.model} maxLength={100} placeholder="예. WH90F2522BBHW" /></label>
+      <UnitField label="수량" name="quantity" unit="개" min="1" max="100" step="1" defaultValue={item?.quantity ?? 1} required />
+    </>}
     <label className="field"><span>{isHomeItem ? '구매 예정일' : '납부일'}</span><input name="date" type="date" defaultValue={item?.date ?? MOVE_IN}
       min="2000-01-01" max="2099-12-31" required /></label>
-    <UnitField label="금액" name="amount" min="0" step=".0001" inputMode="decimal" placeholder={isBond ? '자동 계산' : '미정'}
+    <UnitField label={isHomeItem ? '합계 금액' : '금액'} name="amount" min="0" step=".0001" inputMode="decimal" placeholder={isBond ? '자동 계산' : '미정'}
       defaultValue={item?.amountWon == null ? undefined : item.amountWon / 10_000} />
   </Dialog>;
 
@@ -227,8 +197,8 @@ function App() {
   const removeAsset = (item) => setModal({ kind: 'removeAsset', item });
   const editHomeItem = (item, category) => setModal({ kind: 'homeItem', item, category });
   const removeHomeItem = (item) => setModal({ kind: 'removeHomeItem', item });
-  const editExpense = (item) => item?.homeItem ? editHomeItem(item.homeItem) : setModal({ kind: 'expense', item });
-  const removeExpense = (item) => item.homeItem ? removeHomeItem(item.homeItem) : setModal({ kind: 'removeExpense', item });
+  const editExpense = (item) => setModal({ kind: 'expense', item });
+  const removeExpense = (item) => setModal({ kind: 'removeExpense', item });
   const editPrepayment = (item) => setModal({ kind: 'prepayment', item });
   const removePrepayment = (item) => setModal({ kind: 'removePrepayment', item });
   const editRates = () => setModal({ kind: 'rate' });
@@ -239,15 +209,17 @@ function App() {
   }
 
   return <>
-    <Header {...{ page, saveState }} retrySave={() => save(latestPlan.current)} />
+    <WorkspaceHeader {...{ page, saveState }} retrySave={() => save(latestPlan.current)} />
     <main className="main">
       {page === 'floorPlan' ? <Suspense fallback={<div className="load-state" role="status">3D 평면을 불러오는 중입니다.</div>}><FloorPlan /></Suspense>
+        : page === 'market' ? <Suspense fallback={<div className="load-state" role="status">집값 분석기를 불러오는 중입니다.</div>}><Market /></Suspense>
+        : page === 'developments' ? <Suspense fallback={<div className="load-state" role="status">호재 분석기를 불러오는 중입니다.</div>}><Developments /></Suspense>
         : loadError ? <div className="load-state"><h1>계획을 불러오지 못했습니다</h1><p>{loadError}</p>
         <button className="button primary" type="button" onClick={load}>다시 시도</button></div>
         : !model ? <div className="load-state" role="status">자금 계획을 불러오는 중입니다.</div>
           : <>
             {page === 'overview' && <Overview {...{ model, commit, editAsset, removeAsset, editPrepayment, removePrepayment }} />}
-            {page === 'schedule' && <Schedule {...model} {...{ commit, editExpense, removeExpense, toggleHomeItem }} />}
+            {page === 'schedule' && <Schedule {...model} {...{ commit, editExpense, removeExpense }} />}
             {page === 'interest' && <Interest {...{ model, editRates }} />}
             {page === 'repayment' && <Repayment {...{ model, commit }} />}
             {page === 'furnishings' && <HomeItems items={model.summary.homeItems} {...{ editHomeItem, removeHomeItem, toggleHomeItem }} />}

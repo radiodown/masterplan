@@ -190,8 +190,9 @@ export const products = {
   },
   '603.958.76': {
     brand: 'IKEA', collection: 'library', type: 'shelf', model: 'kallax', bodyFinish: 'wood', books: true,
+    sku: '903.074.92',
     name: '칼락스 2단 책장 · 오크무늬', size: [1470, 390, 770], color: '#b9925f',
-    finish: '오크무늬 · 77 × 147 cm 유닛을 가로로 눕혀 2단 4칸', url: 'https://www.ikea.com/kr/ko/search/?q=kallax%20oak',
+    finish: '오크무늬 · 77 × 147 cm 유닛을 가로로 눕혀 2단 4칸', url: 'https://www.ikea.com/fr/fr/files/pdf/01/3c/013c5a88/fy23_kallax_hfb02_r1_004.pdf#page=2',
   },
   LS50META: {
     brand: 'KEF', collection: 'library', type: 'speaker', model: 'monitor', listed: false, name: 'KEF LS50 Meta',

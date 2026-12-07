@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultLayout, exampleLayout, saveLayout, validateItems } from '../src/studio/layout.js';
 import { modelPatch } from '../src/studio/productCatalog.js';
+import { tizioClassicId, tizioClassicLedId } from '../src/studio/tizioSizes.js';
 import {
   activeSpace, createSpace, editSpace, loadFloorPlanSpace, loadWorkspaces, redoSpace, removeSpace, renameSpace, saveWorkspaces, stepSpace,
   switchSpace, undoSpace, workspaceStorageKey,
@@ -27,6 +28,23 @@ test('처음 열면 기존 배치를 내 배치로 옮긴다', t => {
   assert.deepEqual(book.order.map(id => book.spaces[id].name), ['내 배치']);
   assert.deepEqual(activeSpace(book).items, mine);
   assert.equal(book.edited, false);
+});
+
+test('기본 배치의 기존 티지오만 LED로 바꾸고 이후의 모델 선택은 보존한다', t => {
+  const data = memoryStorage(t);
+  const original = defaultLayout.find(({ productId }) => productId === tizioClassicLedId);
+  const previous = { ...original, ...modelPatch(tizioClassicId), name: '독서 조명', rotation: 125, lightOn: false };
+  const spaces = [
+    { id: 'mine', name: '내 배치', template: 'mine', items: [previous] },
+    { id: 'copy', name: '다른 배치', items: [previous] },
+  ];
+  data.set(workspaceStorageKey, JSON.stringify({ activeId: 'mine', spaces }));
+  const book = loadWorkspaces();
+  assert.equal(book.edited, true);
+  assert.deepEqual(book.spaces.mine.items[0], { ...previous, productId: tizioClassicLedId });
+  assert.deepEqual(book.spaces.copy.items[0], previous);
+  saveWorkspaces(editSpace(book, () => [previous]));
+  assert.equal(loadWorkspaces().spaces.mine.items[0].productId, tizioClassicId);
 });
 
 test('기존 저장에서 서재형 거실 기본 탭을 정리하고 사용자 배치를 보존한다', t => {

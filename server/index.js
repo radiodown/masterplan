@@ -5,9 +5,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { calculatePlan, PlanError } from '../shared/calculate.js';
 import { makeDefaultPlan, MAX_PRIVATE_LOAN_AMOUNT } from '../shared/project.js';
+import { createMarket } from './market.js';
+import { getDevelopmentNews } from './developmentNews.js';
+import { getDevelopmentPrices } from './developmentPrices.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dataPath = resolve(process.env.FOREST_PLAN_DATA_FILE || join(root, '.data', 'plan.json'));
+const market = createMarket(join(dirname(dataPath), 'market.json'));
 const app = express();
 const server = createServer(app);
 const development = process.argv.includes('--dev');
@@ -55,6 +59,31 @@ app.put('/api/plan', async (request, response) => {
   writes = save.catch(() => {});
   await save;
   response.json({ plan, summary });
+});
+
+app.get('/api/market', async (request, response) => {
+  const date = request.query.date;
+  if (date !== undefined && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+    response.status(400).json({ error: '기록 날짜를 확인해 주세요.' });
+    return;
+  }
+  response.json(await market.get(date));
+});
+
+app.post('/api/market/refresh', async (request, response) => {
+  if (!request.is('application/json')) {
+    response.status(415).json({ error: 'JSON 형식으로 보내 주세요.' });
+    return;
+  }
+  response.json(await market.refresh());
+});
+
+app.get('/api/developments/news', async (_request, response) => {
+  response.json(await getDevelopmentNews());
+});
+
+app.get('/api/developments/prices', async (_request, response) => {
+  response.json(await getDevelopmentPrices(market));
 });
 
 app.use('/api', (_request, response) => response.status(404).json({ error: '요청한 API를 찾을 수 없습니다.' }));

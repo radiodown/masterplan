@@ -87,6 +87,12 @@ export function validatePlan(plan) {
   check(Array.isArray(homeItems) && homeItems.length <= 100, '가구·가전은 최대 100개까지 입력할 수 있습니다.');
   check(homeItems.every((item) => isPlannedExpense(item) && typeof item.category === 'string' && Object.hasOwn(HOME_ITEM_CATEGORIES, item.category)
     && (!item.paid || item.amountWon !== null)), '가구·가전의 이름, 구분, 날짜, 금액 및 구매 상태를 확인해 주세요.');
+  check(homeItems.every(({ model = '', quantity = 1, priceSource }) => typeof model === 'string' && model.length <= 100
+    && Number.isInteger(quantity) && quantity >= 1 && quantity <= 100
+    && (priceSource === undefined || (priceSource && typeof priceSource.name === 'string'
+      && priceSource.name.trim().length > 0 && priceSource.name.length <= 50 && isDate(priceSource.date)
+      && typeof priceSource.url === 'string' && URL.canParse(priceSource.url) && new URL(priceSource.url).protocol === 'https:'))),
+  '가구·가전의 모델, 수량 및 가격 출처를 확인해 주세요.');
   check(new Set(homeItems.map(({ id }) => id)).size === homeItems.length, '가구·가전 품목의 식별자가 중복되었습니다.');
   const { scheduleOrder = [] } = plan;
   check(Array.isArray(scheduleOrder)
@@ -303,8 +309,7 @@ export function calculatePlan(plan) {
     return { ...expense, amount: amountWon === null ? null : amountWon / 10_000 };
   });
   const homeItems = planHomeItems.map((item) => ({ ...item, amount: item.amountWon === null ? null : item.amountWon / 10_000 }));
-  const allExpenses = [...expenses, ...homeItems];
-  const unpaidExpenses = allExpenses.filter(({ paid, amount }) => !paid && amount !== null);
+  const unpaidExpenses = expenses.filter(({ paid, amount }) => !paid && amount !== null);
   const cash = simulateCash(plan, unpaidExpenses);
   const paidTax = (taxSettings.paidAmountWon ?? REFERENCE_TAX * 10_000) / 10_000;
   const tax = plan.paidIds.includes('tax') ? paidTax : taxEstimate.total;
@@ -326,9 +331,9 @@ export function calculatePlan(plan) {
   const { mortgage, ...repayment } = calculateRepayment(closingGap, plan.repayment ?? DEFAULT_REPAYMENT);
   const appliedCash = Math.min(cash.cashAtClosing, settlement);
   const paid = DIRECT_PAYMENTS.filter(({ id }) => plan.paidIds.includes(id));
-  const extraExpense = options + tax + interestPayment + sum(allExpenses, ({ amount }) => amount ?? 0);
+  const extraExpense = options + tax + interestPayment + sum(expenses, ({ amount }) => amount ?? 0);
   const totalExpense = PURCHASE_PRICE + extraExpense;
-  const paidAmount = sum(paid, paymentAmount) + sum(allExpenses.filter(({ paid }) => paid), ({ amount }) => amount)
+  const paidAmount = sum(paid, paymentAmount) + sum(expenses.filter(({ paid }) => paid), ({ amount }) => amount)
     + (interestPaid ? interestPayment : 0) - paidCredit;
   const totalAdditionalFunding = closingGap + cash.earlyFunding;
   const prepaymentTotal = baseline.principal - loan.principal;
