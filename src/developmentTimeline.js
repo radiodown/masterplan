@@ -31,10 +31,10 @@ export const DEVELOPMENT_TIMELINE = [
   },
   {
     id: 'hospital-national-university-transition', date: '2026-12-02', topic: 'hospital', impact: 'negative', stage: '국립대 전환 추진위 출범',
-    title: '조선대 국립대학법인 전환 추진, 파주병원 재원 불확실성 커져',
-    summary: '조선대가 국립대학법인 전환 추진위원회를 출범했습니다. 파주병원 예상 건립비 약 5,500억 원 중 사업시행자 지원 1,500억 원과 조선대 측 조달 4,000억 원이 거론됩니다. 전환 과정에서 산하 병원 자산·부채와 파주병원 투자를 어떻게 처리할지 불확실해, 운정 아이파크 포레스트의 병원 유치 기대에는 약한 악재로 봅니다. 파주병원 사업의 중단이나 재검토를 알린 공식 발표는 확인되지 않았습니다. 2027년 3월 병원 타당성 용역 완료, 5월 전환 특별법 초안과 재정운영계획 마련, 6~7월 병원 사업협약 체결이 주요 확인 일정입니다.',
+    title: '조선대 국립화 논의, 파주병원 신규 투자와 차입에 변수',
+    summary: '조선대 국립대학법인 전환 추진위가 출범했습니다. 8월 조선대 이사회에서 정채웅 이사(현 전환 추진위원장)는 파주병원의 재정 부담을 우려했고, 이사장은 광주 새병원과 파주병원을 동시에 감당하는 데 부담이 크다고 지적했습니다. 조선대 측 조달액으로 거론된 약 4,000억 원을 국비·자체 자금·차입 등 어떤 재원으로 마련할지, 차입한다면 누가 무엇으로 상환할지가 국립화 재정계획에서 쟁점이 될 수 있습니다. 재원과 상환계획이 불명확하면 전환 결정 전부터 파주 투자가 광주 본원 투자에 밀릴 수 있어 약한 악재로 봅니다. 2027년 3월 병원 타당성 용역과 5월 전환 재정운영계획, 6~7월 병원 사업협약 목표가 주요 확인 일정입니다.',
     sources: [
-      { name: '세계일보', url: 'https://www.segye.com/newsView/20261208514718' },
+      { name: '조선대 이사회 회의록', url: 'https://www3.chosun.ac.kr/sites/chosun/files/found/%ED%95%99%EA%B5%90%EB%B2%95%EC%9D%B8%EC%A1%B0%EC%84%A0%EB%8C%80%ED%95%99%EA%B5%90_2026%EB%85%84_%EC%A0%9C10%EC%B0%A8_%EC%9D%B4%EC%82%AC%ED%9A%8C_%2820260820%29_%ED%9A%8C%EC%9D%98%EB%A1%9D%EC%88%98%EC%A0%95_%EA%B3%B5%EA%B0%9C%EC%9A%A9.pdf#page=27' },
       { name: '조대신문', url: 'https://scho.chosun.ac.kr/magazine/chnews/184/setupFileDownload.do#page=7' },
       { name: '메디컬투데이', url: 'https://www.mdtoday.co.kr/news/articleView.html?idxno=624213' },
       { name: '파주시의회 회의록', url: 'https://www.pajucouncil.go.kr/minutes/xcom/web/minutesViewer.php?id=3889' },
