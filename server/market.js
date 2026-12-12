@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import tls from 'node:tls';
-import { BOOTALK_COMPLEX_ID, COMPARISONS, LISTING_URL, MARKET_TYPES, TRADE_FALLBACK_URL, TRADE_URL, TYPED_LISTING_PYEONG, TYPED_LISTING_TYPES, dateBefore, median, seoulDay, summarizeType, typeForArea } from '../shared/market.js';
+import { BOOTALK_COMPLEX_ID, COMPARISONS, LISTING_URL, MARKET_TYPES, TRADE_FALLBACK_URL, TRADE_URL, TYPED_LISTING_PYEONG, dateBefore, median, seoulDay, summarizeType, typeForArea } from '../shared/market.js';
 
 const listingPage = `${LISTING_URL}?priceType=meme&pyeongType=33`;
 const bootalkOfferings = `https://api.bootalk.co.kr/apartments/api/v1/aparts/${BOOTALK_COMPLEX_ID}/offerings/deal/pyeong`;
@@ -93,28 +93,37 @@ export function parseListings(html, date) {
   return { groups };
 }
 
-function summarizeBootalkOfferings(rows, date) {
+function summarizeBootalkOfferings(rows, date, pyeong) {
   const ids = new Set();
-  const pricesByType = Object.fromEntries(TYPED_LISTING_TYPES.map(({ id }) => [id, []]));
+  const offersByType = Object.fromEntries(MARKET_TYPES.filter((type) => type.pyeong === pyeong).map(({ id }) => [id, []]));
   for (const row of rows) {
     const id = row.offeringId ?? row.no;
     const type = typeForArea(Number(row.areaUse));
-    if (id == null || String(row.aptId) !== BOOTALK_COMPLEX_ID || row.tradeType !== 'deal' || !pricesByType[type]) {
+    if (id == null || String(row.aptId) !== BOOTALK_COMPLEX_ID || row.tradeType !== 'deal' || !offersByType[type]) {
       throw new Error('부톡 매물의 단지 또는 주택형을 확인할 수 없습니다.');
     }
     const key = String(id);
     if (ids.has(key)) continue;
     ids.add(key);
-    pricesByType[type].push(row.dealPrice);
+    const [floorLabel, total] = String(row.floors ?? '').split('/');
+    offersByType[type].push({
+      id: key,
+      price: validPrice(row.dealPrice) ? row.dealPrice : null,
+      dong: /^\d+$/.test(row.dong) ? Number(row.dong) : null,
+      floor: /^\d+$/.test(floorLabel) ? Number(floorLabel) : null,
+      floorLabel: ['저', '중', '고'].includes(floorLabel) ? floorLabel : null,
+      totalFloors: /^\d+$/.test(total) ? Number(total) : null,
+    });
   }
-  return Object.fromEntries(Object.entries(pricesByType).map(([id, values]) => {
-    const prices = values.filter(validPrice);
+  return Object.fromEntries(Object.entries(offersByType).map(([id, offers]) => {
+    const prices = offers.map(({ price }) => price).filter(validPrice);
     return [id, {
-      count: values.length,
+      count: offers.length,
       low: prices.length ? Math.min(...prices) : null,
       representative: median(prices),
       high: prices.length ? Math.max(...prices) : null,
       date,
+      offers,
     }];
   }));
 }
@@ -147,10 +156,10 @@ export function createMarket(dataPath, fetchPage = fetch) {
   const statnorthSource = async (url, date) => parseTrades(await download(url), date, url.split('-').at(-1));
   const apartmentSource = async (url, date) => parseApartmentSales(await download(url), date, new URL(url).pathname);
 
-  async function bootalkCategory(category) {
+  async function bootalkCategory(category, pyeong) {
     const rows = [];
     for (let page = 0; page < 20; page++) {
-      const url = `${bootalkOfferings}/${category}?areaSupplyPyeong=${TYPED_LISTING_PYEONG}&sortType=b&page=${page}&size=100`;
+      const url = `${bootalkOfferings}/${category}?areaSupplyPyeong=${pyeong}&sortType=b&page=${page}&size=100`;
       const { code, data } = JSON.parse(await download(url));
       if (code !== 'OK' || !Array.isArray(data?.contents) || data.currentSlice !== page || typeof data.hasNext !== 'boolean') {
         throw new Error('부톡 매물 목록 형식이 바뀌었습니다.');
@@ -162,9 +171,9 @@ export function createMarket(dataPath, fetchPage = fetch) {
     throw new Error('부톡 매물 목록을 끝까지 확인하지 못했습니다.');
   }
 
-  async function typedListings(date) {
-    const lists = await Promise.all(['direct', 'external'].map(bootalkCategory));
-    return summarizeBootalkOfferings(lists.flat(), date);
+  async function typedListings(date, pyeong) {
+    const lists = await Promise.all(['direct', 'external'].map((category) => bootalkCategory(category, pyeong)));
+    return summarizeBootalkOfferings(lists.flat(), date, pyeong);
   }
 
   async function forestTrades(date) {
@@ -182,7 +191,8 @@ export function createMarket(dataPath, fetchPage = fetch) {
         date: record.date,
         types: Object.fromEntries(MARKET_TYPES.map((type) => {
           const { latest, recentCount, listings, change } = summarizeType(record, type);
-          return [type.id, { recentCount, listings, change, price: latest?.price ?? null }];
+          const summary = listings && { count: listings.count, low: listings.low, representative: listings.representative, high: listings.high, date: listings.date };
+          return [type.id, { recentCount, listings: summary, change, price: latest?.price ?? null }];
         })),
       })),
       issues,
@@ -194,7 +204,10 @@ export function createMarket(dataPath, fetchPage = fetch) {
     const sources = [
       { key: 'trades', name: '포레스트 실거래', run: () => forestTrades(date) },
       { key: 'listings', name: '포레스트 매물·호가', run: async () => parseListings(await download(listingPage), date) },
-      { key: 'typedListings', name: '84㎡ 타입별 매물·호가', run: () => typedListings(date) },
+      { key: 'typedListings', name: '84㎡ 타입별 매물·호가', run: () => typedListings(date, TYPED_LISTING_PYEONG) },
+      ...[...new Set(MARKET_TYPES.map(({ pyeong }) => pyeong))].filter((pyeong) => pyeong !== TYPED_LISTING_PYEONG).map((pyeong) => ({
+        key: pyeong, name: `${pyeong}평 개별 매물`, run: () => typedListings(date, pyeong),
+      })),
       ...COMPARISONS.map(({ name, url, kind }) => ({
         key: name,
         name,
@@ -214,6 +227,7 @@ export function createMarket(dataPath, fetchPage = fetch) {
       }
       if (key === 'trades') Object.assign(snapshot, result.value);
       else if (key === 'listings' || key === 'typedListings') snapshot[key] = result.value;
+      else if (typeof key === 'number') snapshot.individualListings = { ...snapshot.individualListings, ...result.value };
       else snapshot.comparisons[key] = result.value.filter((trade) => trade.date >= dateBefore(date, 89));
     });
     if (issues.length === sources.length) return { ...view(history, undefined, issues), saved: false };

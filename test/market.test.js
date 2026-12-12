@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMarket, parseTrades } from '../server/market.js';
-import { BOOTALK_COMPLEX_ID, COMPARISONS, LISTING_URL, MARKET_TYPES, TRADE_FALLBACK_URL, TRADE_URL, summarizeType, supplyPrice } from '../shared/market.js';
+import { BOOTALK_COMPLEX_ID, COMPARISONS, LISTING_URL, MARKET_TYPES, TRADE_FALLBACK_URL, TRADE_URL, askingPricePremium, summarizeType, supplyPrice } from '../shared/market.js';
 
 const flight = (id, key, rows) => `<script>self.__next_f.push(${JSON.stringify([1, JSON.stringify({ id, [key]: rows })])})</script>`;
 const dealings = [
@@ -13,6 +13,15 @@ const dealings = [
   { d: '2026-12-04', a: 84.89, p: 64142, f: 9, t: 'sale', x: false },
   { d: '2026-12-03', a: 84.99, p: 65800, f: 14, t: 'sale', x: false },
 ];
+
+test('공개된 층 또는 동 최고층을 3등분한 구간 평균으로 프리미엄을 계산한다', () => {
+  const type = MARKET_TYPES.find(({ id }) => id === '84B');
+  assert.equal(askingPricePremium(type, { price: 60000, floor: 21 }), -4890);
+  assert.equal(askingPricePremium(type, { price: 60000, floorLabel: '저', totalFloors: 29 }), -433);
+  assert.equal(askingPricePremium(type, { price: 60000, floorLabel: '중', totalFloors: 29 }), -2950);
+  assert.equal(askingPricePremium(type, { price: 60000, floorLabel: '고', totalFloors: 29 }), -4890);
+  assert.equal(askingPricePremium(type, { price: 60000, floorLabel: '저' }), null);
+});
 
 test('84 주택형을 나누고 해제 건을 등락률과 거래 건수에서 제외한다', () => {
   const trades = parseTrades(flight('forest', 'trades', dealings), '2026-12-07', 'forest');
@@ -39,15 +48,18 @@ test('수동 갱신은 서울 날짜별로 기록하고 같은 날의 수집 실
   let listingFailed = false;
   let allFailed = false;
   const offering = (offeringId, areaUse, dealPrice) => ({ offeringId, aptId: BOOTALK_COMPLEX_ID, areaUse, tradeType: 'deal', dealPrice });
-  const direct = offering(1, 84.52, 61000);
+  const direct = { ...offering(1, 84.52, 61000), dong: '216', floors: '저/29' };
   const fetchPage = async (url) => {
     calls++;
     if (allFailed) return new Response('', { status: 503 });
     if (url.startsWith(LISTING_URL)) return listingFailed ? new Response('', { status: 503 }) : new Response(listingHtml);
     const source = new URL(url);
     if (source.hostname === 'api.bootalk.co.kr') {
-      if (listingFailed) return new Response('', { status: 503 });
       const currentSlice = Number(source.searchParams.get('page'));
+      if (source.searchParams.get('areaSupplyPyeong') !== '33') {
+        return Response.json({ code: 'OK', data: { currentSlice, hasNext: false, contents: [] } });
+      }
+      if (listingFailed) return new Response('', { status: 503 });
       const isDirect = source.pathname.endsWith('/direct');
       const hasNext = !isDirect && currentSlice === 0;
       const contents = isDirect ? [direct] : hasNext ? [direct, offering(2, 84.88, 64100)] : [offering(3, 84.88, 65100)];
@@ -72,11 +84,14 @@ test('수동 갱신은 서울 날짜별로 기록하고 같은 날의 수집 실
 
   const almostMidnight = new Date('2026-12-07T14:59:00Z');
   const [first, concurrent] = await Promise.all([market.refresh(almostMidnight), market.refresh(almostMidnight)]);
-  assert.equal(calls, 9);
+  assert.equal(calls, 25);
   assert.equal(first.snapshot.date, '2026-12-07');
   assert.deepEqual(first, concurrent);
   assert.deepEqual(Object.values(first.snapshot.typedListings).map(({ count }) => count), [1, 2, 0]);
   assert.equal(first.snapshot.typedListings['84B'].representative, 64600);
+  assert.deepEqual(first.snapshot.typedListings['84A'].offers, [{ id: '1', price: 61000, dong: 216, floor: null, floorLabel: '저', totalFloors: 29 }]);
+  assert.deepEqual(first.snapshot.individualListings['63'].offers, []);
+  assert.equal(first.history[0].types['84A'].listings.offers, undefined);
   assert.equal(first.history[0].types['84B'].listings.count, 2);
   assert.equal(first.history[0].types['84C'].listings.count, 0);
   for (const { name, kind } of COMPARISONS) {
@@ -99,7 +114,7 @@ test('수동 갱신은 서울 날짜별로 기록하고 같은 날의 수집 실
 
   allFailed = true;
   const failed = await market.refresh(new Date('2026-12-08T15:01:00Z'));
-  assert.equal(failed.issues.length, 7);
+  assert.equal(failed.issues.length, 15);
   assert.equal(failed.saved, false);
   assert.equal(failed.history.length, 2);
   assert.deepEqual((await createMarket(dataPath, fetchPage).get()).snapshot, nextDay.snapshot);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChartNoAxesCombined, RefreshCw } from 'lucide-react';
-import { COMPARISONS, LISTING_URL, MARKET_TYPES, NOTICE_URL, SUPPLY_FLOOR_BANDS, TRADE_FALLBACK_URL, TRADE_URL, TYPED_LISTING_PYEONG, TYPED_LISTING_TYPES, TYPED_LISTING_URL, dateBefore, median, priceChange, summarizeMonthlyTrades, summarizeType, supplyPrice } from '../shared/market.js';
+import { COMPARISONS, LISTING_URL, MARKET_TYPES, NOTICE_URL, SUPPLY_FLOOR_BANDS, TRADE_FALLBACK_URL, TRADE_URL, TYPED_LISTING_PYEONG, TYPED_LISTING_TYPES, TYPED_LISTING_URL, askingPricePremium, dateBefore, median, priceChange, summarizeMonthlyTrades, summarizeType, supplyPrice } from '../shared/market.js';
 import { Money, SelectField, dateLabel, number } from './ui.jsx';
 import './market.css';
 
@@ -33,6 +33,97 @@ function PriceRange({ low, high }) {
 
 function SupplyPriceRange({ type }) {
   return <PriceRange low={type.prices[0]} high={Math.max(...type.prices, ...(type.special?.prices ?? []))} />;
+}
+
+const premiumAmount = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero', maximumFractionDigits: 0 });
+
+function PremiumDistribution({ rows }) {
+  const [active, setActive] = useState(null);
+  const offers = rows.filter(({ premium }) => premium != null).sort((a, b) => a.premium - b.premium);
+  if (!offers.length) return <p className="market-listing-note">프리미엄을 계산할 수 있는 매물이 없습니다.</p>;
+  const step = Math.max(500, Math.ceil((Math.max(0, offers.at(-1).premium) - Math.min(0, offers[0].premium)) / 3500) * 500);
+  const min = Math.min(-step, Math.floor(offers[0].premium / step) * step);
+  const max = Math.max(step, Math.ceil(offers.at(-1).premium / step) * step);
+  const x = (value) => 48 + (value - min) / (max - min) * 624;
+  const levels = [];
+  const points = offers.map((offer) => {
+    const cx = x(offer.premium);
+    const available = levels.findIndex((previous) => cx - previous >= 11);
+    const level = available === -1 ? levels.length : available;
+    levels[level] = cx;
+    return { ...offer, cx, level };
+  });
+  const bottom = Math.max(112, levels.length * 11 + 28);
+  const selected = points.find(({ id }) => id === active);
+  const ticks = Array.from({ length: (max - min) / step + 1 }, (_, index) => min + index * step);
+  return <figure className="market-premium-plot">
+    <figcaption className="market-listing-note">매물당 점 하나 · 0 왼쪽은 마피 · 위로 쌓인 점이 많을수록 비슷한 금액의 매물이 많습니다.</figcaption>
+    <div className="market-premium-canvas">
+    <svg viewBox={`0 0 720 ${bottom + 40}`} role="group" aria-label="매물별 프리미엄 분포">
+      {ticks.map((tick) => <g key={tick}>
+        <line x1={x(tick)} x2={x(tick)} y1="12" y2={bottom} className={tick === 0 ? 'market-premium-zero' : 'market-premium-grid'} />
+        <text x={x(tick)} y={bottom + 17} textAnchor="middle">{premiumAmount.format(tick)}</text>
+      </g>)}
+      {points.map(({ id, cx, level, premium, dong, typeId }) => <circle key={id} cx={cx} cy={bottom - 9 - level * 11}
+        className={`market-premium-dot ${premium < 0 ? 'is-discount' : ''}`} r={active === id ? 5.5 : 4} tabIndex={0}
+        aria-label={`${typeId}형 · ${dong ? `${dong}동 · ` : ''}프리미엄 ${premiumAmount.format(premium)}만원`}
+        onMouseEnter={() => setActive(id)} onMouseLeave={() => setActive(null)}
+        onFocus={() => setActive(id)} onBlur={() => setActive(null)} onClick={() => setActive(id)} />)}
+      <text x="360" y={bottom + 36} textAnchor="middle">프리미엄 (만원)</text>
+    </svg>
+    {selected && <div className="market-premium-tooltip" role="tooltip" style={{
+      left: `${Math.max(115, Math.min(605, selected.cx)) / 720 * 100}%`,
+      top: `${(bottom - 9 - selected.level * 11) / (bottom + 40) * 100}%`,
+    }}>
+      {selected.typeId}형 · {selected.dong ? `${selected.dong}동` : '동 미공개'} · {selected.floorLabel ? `${selected.floorLabel}층` : showFloor(selected.floor)} · 호가 {showPrice(selected.price)} · 프리미엄 {premiumAmount.format(selected.premium)}만원
+    </div>}
+    </div>
+    {offers.length < rows.length && <p className="market-listing-note">산정 자료가 없는 매물 {showCount(rows.length - offers.length)}은 리스트에서 확인할 수 있습니다.</p>}
+  </figure>;
+}
+
+function ListingList({ type, snapshot }) {
+  const [view, setView] = useState('graph');
+  const [allTypes, setAllTypes] = useState(false);
+  const listingsFor = (entry) => entry.pyeong === TYPED_LISTING_PYEONG
+    ? snapshot.typedListings?.[entry.id]
+    : snapshot.individualListings?.[entry.id];
+  const listings = listingsFor(type);
+  const offers = listings?.offers;
+  const rowsFor = (entry) => (listingsFor(entry)?.offers ?? []).map((offer) => ({
+    ...offer, id: `${entry.id}-${offer.id}`, typeId: entry.id, premium: askingPricePremium(entry, offer),
+  }));
+  const rows = rowsFor(type).sort((a, b) => (a.dong ?? Infinity) - (b.dong ?? Infinity) || (a.price ?? Infinity) - (b.price ?? Infinity));
+  const graphRows = allTypes ? MARKET_TYPES.flatMap(rowsFor) : rows;
+  return <details className="market-panel market-listing-disclosure" open>
+    <summary><h2>매물 리스트</h2></summary>
+    {view === 'graph' && allTypes ? <p className="market-listing-note">{dateLabel(snapshot.date)} 부톡 · 전체 타입 공개 매물 {showCount(graphRows.length)}</p>
+      : offers ? <p className="market-listing-note">{dateLabel(listings.date)} 부톡 · {showCount(offers.length)}</p>
+      : <p className="market-listing-note">이 기록에는 개별 매물 자료가 없습니다. 지금 갱신하면 최신 공개 매물을 수집합니다.</p>}
+    {!(view === 'graph' && allTypes) && offers?.length === 0 && <p className="market-listing-note">공개 매매 매물이 없습니다.</p>}
+    <div className="market-types market-premium-views" role="group" aria-label="매물 보기">
+      <button type="button" aria-pressed={view === 'graph'} onClick={() => setView('graph')}>분포도</button>
+      <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>리스트</button>
+    </div>
+    {view === 'graph' && <>
+      <div className="market-types market-premium-views" role="group" aria-label="분포도 주택형 범위">
+        <button type="button" aria-pressed={!allTypes} onClick={() => setAllTypes(false)}>{type.id}형</button>
+        <button type="button" aria-pressed={allTypes} onClick={() => setAllTypes(true)}>전체 타입</button>
+      </div>
+      {graphRows.length > 0 && <PremiumDistribution key={allTypes ? 'all' : type.id} rows={graphRows} />}
+    </>}
+    {rows.length > 0 && view === 'list' && <div className="market-table-scroll"><table className="market-distribution">
+      <thead><tr><th scope="col">동 · 층</th><th scope="col">호가</th><th scope="col">프리미엄 (만원)</th></tr></thead>
+      <tbody>{rows.map((offer) => {
+        const { id, dong, floor, floorLabel, totalFloors, price, premium } = offer;
+        return <tr key={id}>
+          <td>{dong ? `${dong}동` : '동 미공개'} · {floorLabel ? `${floorLabel}층` : showFloor(floor)}{totalFloors > 0 && ` / ${totalFloors}층`}</td>
+          <td>{showPrice(price)}</td>
+          <td className={changeClass(premium)}>{premium == null ? '—' : premiumAmount.format(premium)}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>}
+  </details>;
 }
 
 function SupplyPrices({ type }) {
@@ -167,7 +258,6 @@ function MarketChart({ history, snapshot, type, trades }) {
   const { date: end, collectedAt } = snapshot;
   const isPrice = mode === 'price';
   const usesTypedListings = type.pyeong === TYPED_LISTING_PYEONG;
-  const offerLabel = usesTypedListings ? '호가 중간값' : '대표 호가';
   const rangeStart = range === 'all' ? null : dateBefore(end, Number(range) - 1);
   const isInRange = (date) => date <= end && (!rangeStart || date >= rangeStart);
   const days = history.filter(({ date }) => isInRange(date));
@@ -178,10 +268,12 @@ function MarketChart({ history, snapshot, type, trades }) {
     { id: 'trade', label: isPrice ? '실거래가 · 계약일' : '최근 30일 신고 건수', points: isPrice
       ? tradePoints(false)
       : days.map(({ date, types }) => ({ date, value: types[type.id].recentCount })) },
-    { id: 'offer', label: isPrice ? `${offerLabel} · 기록일` : '공개 매물 수', points: days.map(({ date, types }) => ({
-      date, value: types[type.id].listings?.[isPrice ? 'representative' : 'count'],
-    })) },
   ];
+  if (!isPrice || !usesTypedListings) {
+    series.push({ id: 'offer', label: isPrice ? '대표 호가 · 기록일' : '공개 매물 수', points: days.map(({ date, types }) => ({
+      date, value: types[type.id].listings?.[isPrice ? 'representative' : 'count'],
+    })) });
+  }
   if (isPrice && visibleTrades.some(({ cancelled }) => cancelled)) {
     series.push({ id: 'cancelled', label: '해제 거래 · 계약일', points: tradePoints(true) });
   }
@@ -204,7 +296,7 @@ function MarketChart({ history, snapshot, type, trades }) {
     if (!plotted.has(key)) plotted.set(key, { ...point, x: toX(point.date), y: toY(point.value), entries: [] });
     plotted.get(key).entries.push(point);
   }
-  const chartName = isPrice ? '실거래·호가 분포' : '매물·거래 건수 추이';
+  const chartName = isPrice ? (usesTypedListings ? '실거래 분포' : '실거래·호가 분포') : '매물·거래 건수 추이';
   const rangeLabel = range === 'all' ? '전체 기간' : `최근 ${range}일`;
   const plotKey = `${type.id}-${range}-${collectedAt}`;
   return <><section className="market-panel market-trends" aria-labelledby="market-chart-heading">
@@ -380,6 +472,7 @@ export default function Market() {
         </div>)}
       </dl>}
       {groupListings && <p className="market-listing-note">이 기록의 리치고 33평 합계 · {showCount(groupListings.count)} · 호가 <PriceRange low={groupListings.low} high={groupListings.high} /></p>}
+      <ListingList type={type} snapshot={snapshot} />
       <MarketChart history={data.history} snapshot={snapshot} type={type} trades={trades} />
       <div className="market-details">
         <TradeTable key={`${type.id}-${snapshot.collectedAt}`} trades={trades} type={type} available={snapshot.trades !== null} />

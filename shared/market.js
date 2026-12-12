@@ -57,6 +57,21 @@ export function priceChange(price, baseline) {
   return price == null || !baseline ? null : (price - baseline) / baseline * 100;
 }
 
+export function askingPricePremium(type, { price, floor, floorLabel, totalFloors }) {
+  if (price == null) return null;
+  if (floor > 0) {
+    const baseline = supplyPrice(type, floor);
+    return baseline == null ? null : price - baseline;
+  }
+  const band = ['저', '중', '고'].indexOf(floorLabel);
+  if (band === -1 || !Number.isSafeInteger(totalFloors) || totalFloors < 1) return null;
+  const first = Math.ceil(band * totalFloors / 3) + 1;
+  const last = Math.ceil((band + 1) * totalFloors / 3);
+  const prices = Array.from({ length: last - first + 1 }, (_, index) => supplyPrice(type, first + index))
+    .filter((value) => value != null);
+  return prices.length ? price - prices.reduce((sum, value) => sum + value, 0) / prices.length : null;
+}
+
 export function median(values) {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
